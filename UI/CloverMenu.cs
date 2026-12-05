@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using BepInEx.Configuration;
 using BepInEx.Logging;
@@ -16,12 +18,12 @@ namespace CloverMod.UI
     {
         private const string CursorDisableReason = "CloverMod.Menu";
 
-        private static readonly Regex TextMeshProSpriteTag = new Regex(
+        private static readonly Regex TextMeshProSpriteTag = new(
             "<sprite[^>]*name=\"([^\"]+)\"[^>]*>",
             RegexOptions.IgnoreCase);
 
         private static readonly string[] Tabs =
-        {
+        [
             "Currency",
             "Multipliers",
             "Rates & 666",
@@ -30,22 +32,22 @@ namespace CloverMod.UI
             "Symbols",
             "Patterns",
             "Run",
-            "Extras",
-        };
+            "Extras"
+        ];
 
         private static readonly SymbolScript.Kind[] SymbolKinds =
-        {
+        [
             SymbolScript.Kind.lemon,
             SymbolScript.Kind.cherry,
             SymbolScript.Kind.clover,
             SymbolScript.Kind.bell,
             SymbolScript.Kind.diamond,
             SymbolScript.Kind.coins,
-            SymbolScript.Kind.seven,
-        };
+            SymbolScript.Kind.seven
+        ];
 
         private static readonly PatternScript.Kind[] PatternKinds =
-        {
+        [
             PatternScript.Kind.horizontal3,
             PatternScript.Kind.horizontal4,
             PatternScript.Kind.horizontal5,
@@ -56,11 +58,11 @@ namespace CloverMod.UI
             PatternScript.Kind.triangle,
             PatternScript.Kind.triangleInverted,
             PatternScript.Kind.eye,
-            PatternScript.Kind.jackpot,
-        };
+            PatternScript.Kind.jackpot
+        ];
 
         private static readonly PowerupScript.Modifier[] CharmModifiers =
-        {
+        [
             PowerupScript.Modifier.none,
             PowerupScript.Modifier.symbolMultiplier,
             PowerupScript.Modifier.patternMultiplier,
@@ -68,8 +70,23 @@ namespace CloverMod.UI
             PowerupScript.Modifier.obsessive,
             PowerupScript.Modifier.gambler,
             PowerupScript.Modifier.speculative,
-            PowerupScript.Modifier.devious,
-        };
+            PowerupScript.Modifier.devious
+        ];
+
+        private static readonly string[] CharmModifierNames = BuildCharmModifierNames();
+
+        private static readonly RunModifierScript.Identifier[] MemoryCardIdentifiers =
+            (RunModifierScript.Identifier[])Enum.GetValues(typeof(RunModifierScript.Identifier));
+
+        private static readonly KeyCode[] AllKeyCodes =
+            (KeyCode[])Enum.GetValues(typeof(KeyCode));
+
+        private static readonly int[] TransitionSpeeds = [1, 2, 5, 10, 20];
+
+        private static readonly float[] GameSpeeds = [0.5f, 1f, 2f, 4f];
+
+        private static readonly Dictionary<PowerupScript.Identifier, string> CharmNameCache =
+            new();
 
         private readonly GameActions actions;
         private readonly ModConfig config;
@@ -78,8 +95,18 @@ namespace CloverMod.UI
         private readonly Dictionary<SymbolScript.Kind, bool> symbolChanceLocks;
         private readonly Dictionary<SymbolScript.Kind, string> symbolValueInputs;
         private readonly Dictionary<PatternScript.Kind, string> patternValueInputs;
-        private readonly List<CharmInfo> charmInfos = new List<CharmInfo>();
-        private readonly List<Texture2D> textures = new List<Texture2D>();
+        private readonly List<CharmInfo> charmInfos = [];
+        private readonly List<Texture2D> textures = [];
+        private readonly Dictionary<RunModifierScript.Identifier, string> memoryCardNames = new();
+        private readonly Dictionary<RunModifierScript.Identifier, string> memoryCardDescriptions = new();
+
+        private int statusFrame = -1;
+        private string cachedStatus;
+        private int runDetailsFrame = -1;
+        private string cachedRunDetails;
+        private int charmSlotsFrame = -1;
+        private string cachedCharmSlots;
+        private int memoryCardCacheFrame = -1;
 
         private GUIStyle panelStyle;
         private GUIStyle headerStyle;
@@ -143,6 +170,7 @@ namespace CloverMod.UI
         private string activationLuckInput = "0";
         private string powerupLuckInput = "0";
         private string storeLuckInput = "0";
+        private string slotLuckBonusInput = "0";
         private string debtIndexInput = "0";
         private string depositInput = "0";
 
@@ -151,7 +179,7 @@ namespace CloverMod.UI
             this.actions = actions;
             this.config = config;
             this.log = log;
-            symbolChanceInputs = new Dictionary<SymbolScript.Kind, string>
+            symbolChanceInputs = new()
             {
                 [SymbolScript.Kind.lemon] = "20",
                 [SymbolScript.Kind.cherry] = "20",
@@ -162,15 +190,15 @@ namespace CloverMod.UI
                 [SymbolScript.Kind.seven] = "10",
             };
 
-            symbolChanceLocks = new Dictionary<SymbolScript.Kind, bool>();
-            symbolValueInputs = new Dictionary<SymbolScript.Kind, string>();
+            symbolChanceLocks = new();
+            symbolValueInputs = new();
             foreach (SymbolScript.Kind kind in SymbolKinds)
             {
                 symbolChanceLocks[kind] = false;
                 symbolValueInputs[kind] = "0";
             }
 
-            patternValueInputs = new Dictionary<PatternScript.Kind, string>();
+            patternValueInputs = new();
             foreach (PatternScript.Kind kind in PatternKinds)
             {
                 patternValueInputs[kind] = "1";
@@ -200,6 +228,8 @@ namespace CloverMod.UI
                 return;
             }
 
+            ResetPendingConfirmations();
+            InvalidateReadoutCaches();
             previousCursorLock = Cursor.lockState;
             previousCursorVisible = Cursor.visible;
             previousTimeScale = Time.timeScale;
@@ -238,13 +268,14 @@ namespace CloverMod.UI
 
         public void Close()
         {
+            rebindTarget = RebindTarget.None;
+            ResetPendingConfirmations();
+            InvalidateReadoutCaches();
             if (!isOpen)
             {
-                rebindTarget = RebindTarget.None;
                 return;
             }
 
-            rebindTarget = RebindTarget.None;
             isOpen = false;
             Cursor.lockState = previousCursorLock;
             Cursor.visible = previousCursorVisible;
@@ -269,7 +300,7 @@ namespace CloverMod.UI
                 return;
             }
 
-            foreach (KeyCode key in Enum.GetValues(typeof(KeyCode)))
+            foreach (KeyCode key in AllKeyCodes)
             {
                 if (key == KeyCode.None || !Input.GetKeyDown(key))
                 {
@@ -362,12 +393,9 @@ namespace CloverMod.UI
         public void Dispose()
         {
             Close();
-            foreach (Texture2D texture in textures)
+            foreach (Texture2D texture in textures.Where(item => item != null))
             {
-                if (texture != null)
-                {
-                    UnityEngine.Object.Destroy(texture);
-                }
+                UnityEngine.Object.Destroy(texture);
             }
 
             textures.Clear();
@@ -388,10 +416,11 @@ namespace CloverMod.UI
             Color old = statusStyle.normal.textColor;
             statusStyle.normal.textColor = statusSucceeded ? new Color(0.65f, 1f, 0.72f) : new Color(1f, 0.55f, 0.55f);
             GUILayout.BeginHorizontal();
-            GUILayout.Label(actions.ReadStatus() + "\n" + statusMessage, statusStyle, GUILayout.Height(72f));
+            GUILayout.Label(ReadStatusCached() + "\n" + statusMessage, statusStyle, GUILayout.Height(72f));
             if (actions.CanUndo && GUILayout.Button("UNDO\n" + actions.UndoDescription, buttonStyle, GUILayout.Width(165f), GUILayout.Height(72f)))
             {
                 Run(actions.UndoLastChange());
+                transitionSpeed = Mathf.Clamp(AnimationSpeedSafetyPatch.GetRequestedSpeed(), 1, 20);
                 LoadCurrentSymbolChances(showStatus: false);
                 LoadCurrentSymbolValues(showStatus: false);
                 LoadRunEditorValues(showStatus: false);
@@ -452,7 +481,7 @@ namespace CloverMod.UI
                     Invalid("Enter a whole-number exponent.");
                 }
             });
-            GUILayout.Label("Very large values are supported, but extreme payouts can still stall game animations.", warningStyle);
+            GUILayout.Label("Large values work, but extreme payouts can make the game's animations take a long time.", warningStyle);
 
             Section("Clover tickets");
             TextActionRow("Amount", ref ticketsInput, "Add", () =>
@@ -493,6 +522,7 @@ namespace CloverMod.UI
                     Invalid("Enter a whole-number exponent.");
                 }
             });
+            GUILayout.Label("Adds to the multiplier applied to every pattern payout.", mutedStyle);
 
             Section("Symbol multiplier");
             TextActionRow("Amount", ref symbolMultiplierInput, "Add", () =>
@@ -517,12 +547,13 @@ namespace CloverMod.UI
                     Invalid("Enter a whole-number exponent.");
                 }
             });
+            GUILayout.Label("Adds to the multiplier applied to every symbol payout.", mutedStyle);
         }
 
         private void DrawRates()
         {
             Section("Interest rate");
-            TextActionRow("Value (0-100)", ref interestInput, "Set", () =>
+            TextActionRow("Percent (0-100)", ref interestInput, "Set", () =>
             {
                 if (TryParseFloat(interestInput, out float value))
                 {
@@ -533,9 +564,10 @@ namespace CloverMod.UI
                     Invalid("Enter a valid interest rate.");
                 }
             });
+            GUILayout.Label("Coins earn this percentage in interest between rounds.", mutedStyle);
 
             Section("666 chance");
-            TextActionRow("Percent", ref sixChanceInput, "Set maximum", () =>
+            TextActionRow("666 %", ref sixChanceInput, "Set maximum", () =>
             {
                 if (TryParseFloat(sixChanceInput, out float value))
                 {
@@ -556,7 +588,7 @@ namespace CloverMod.UI
                     Invalid("Enter a valid percentage.");
                 }
             });
-            GUILayout.Label("Set the maximum before setting a chance above the game's current cap.", mutedStyle);
+            GUILayout.Label("The maximum must be at least as high as the chance you want. Raise the maximum first.", mutedStyle);
 
             Section("Run values");
             TextActionRow("Red-button mult.", ref redButtonInput, "Set", () =>
@@ -570,6 +602,8 @@ namespace CloverMod.UI
                     Invalid("Enter a whole-number multiplier.");
                 }
             });
+            GUILayout.Label("Multiplier applied when the red button is activated.", mutedStyle);
+
             TextActionRow("Ascension count", ref ascensionInput, "Set", () =>
             {
                 if (TryParseInt(ascensionInput, out int value))
@@ -581,12 +615,13 @@ namespace CloverMod.UI
                     Invalid("Enter a whole-number ascension counter.");
                 }
             });
+            GUILayout.Label("Saved good-ending count. Some unlocks depend on it.", mutedStyle);
         }
 
         private void DrawCharms()
         {
             Section("Charm slots");
-            GUILayout.Label("Current base slots: " + actions.ReadCharmSlots(), mutedStyle);
+            GUILayout.Label("Base charm slots: " + ReadCharmSlotsCached(), mutedStyle);
             TextActionRow("Slots", ref charmSlotsInput, "Add", () =>
             {
                 if (TryParseInt(charmSlotsInput, out int value))
@@ -608,7 +643,7 @@ namespace CloverMod.UI
                     Invalid("Enter a whole-number slot count.");
                 }
             });
-            GUILayout.Label("Counts above 50 can overflow parts of the vanilla charm UI.", warningStyle);
+            GUILayout.Label("Adds slots or sets the total number of charm slots. Keep totals under 50; higher values can break the vanilla charm UI.", warningStyle);
 
             ButtonRow(
                 "Unlock all charms",
@@ -628,6 +663,7 @@ namespace CloverMod.UI
                     Invalid("Enter a whole-number restock count.");
                 }
             });
+            GUILayout.Label("Number of free store rerolls available.", mutedStyle);
 
             DrawCharmBrowser();
         }
@@ -698,15 +734,18 @@ namespace CloverMod.UI
             CharmInfo selected = FindSelectedCharm();
             if (selected == null)
             {
-                GUILayout.Label("Select a charm above to unlock, equip, recharge or modify it.", mutedStyle);
+                GUILayout.Label("Choose a charm above to unlock, equip, recharge, or change its modifier.", mutedStyle);
                 ButtonRow("Refresh list", () => RefreshCharmBrowser(showStatus: true), "Recharge all", () => RunCharmAction(actions.RechargeAllCharms()));
                 return;
             }
 
             GUILayout.Space(5f);
+            string charges = selected.ChargesMaximum > 0
+                ? $" | Charges {Mathf.Max(0, selected.ChargesMaximum - selected.ChargesUsed)}/{selected.ChargesMaximum}"
+                : string.Empty;
             GUILayout.Label(
-                $"Selected: {CharmDisplayName(selected.Identifier)} | " +
-                $"Owned: {(selected.Owned ? "yes" : "no")} | Equipped: {(selected.Equipped ? "yes" : "no")} | Drawer: {(selected.InDrawer ? "yes" : "no")} | Unlocked: {(selected.Unlocked ? "yes" : "no")}",
+                $"Selected: {CharmDisplayName(selected.Identifier)}\n" +
+                $"Owned: {(selected.Owned ? "yes" : "no")} | Equipped: {(selected.Equipped ? "yes" : "no")} | Drawer: {(selected.InDrawer ? "yes" : "no")} | Unlocked: {(selected.Unlocked ? "yes" : "no")}{charges}",
                 labelStyle);
 
             ButtonRow(
@@ -720,19 +759,22 @@ namespace CloverMod.UI
                 "Recharge all",
                 () => RunCharmAction(actions.RechargeAllCharms()));
 
-            GUILayout.Label("Selected charm modifier", mutedStyle);
-            string[] modifierNames = new string[CharmModifiers.Length];
+            GUILayout.Label("Modifier for selected charm", mutedStyle);
             int selectedModifierIndex = 0;
             for (int index = 0; index < CharmModifiers.Length; index++)
             {
-                modifierNames[index] = ModifierDisplayName(CharmModifiers[index]);
                 if (CharmModifiers[index] == selected.Modifier)
                 {
                     selectedModifierIndex = index;
+                    break;
                 }
             }
 
-            int newModifierIndex = GUILayout.SelectionGrid(selectedModifierIndex, modifierNames, 4, tabStyle);
+            int newModifierIndex = GUILayout.SelectionGrid(
+                selectedModifierIndex,
+                CharmModifierNames,
+                4,
+                tabStyle);
             if (newModifierIndex != selectedModifierIndex)
             {
                 RunCharmAction(actions.SetCharmModifier(selected.Identifier, CharmModifiers[newModifierIndex]));
@@ -743,6 +785,7 @@ namespace CloverMod.UI
                 discardConfirmationArmed = false;
             }
 
+            GUILayout.Label("Discard returns the selected charm to the unbought pool and can trigger vanilla discard effects. This cannot be undone.", dangerStyle);
             string discardLabel = discardConfirmationArmed
                 ? "CLICK AGAIN: DISCARD SELECTED CHARM"
                 : "Discard selected charm";
@@ -757,53 +800,65 @@ namespace CloverMod.UI
                 {
                     discardConfirmationArmed = true;
                     discardConfirmationUntil = Time.realtimeSinceStartup + 6f;
-                    Invalid("Discard is armed for 6 seconds. This returns the charm to the unbought pool and can trigger vanilla discard effects.");
+                    Invalid("Discard armed for 6 seconds. Click again to confirm; this cannot be undone.");
                 }
             }
         }
 
         private void DrawMemoryCards()
         {
+            PrepareMemoryCardCache();
             Section("Multiple memory cards");
             bool enabled = GUILayout.Toggle(
                 config.MultipleMemoryCardsEnabled.Value,
-                "Enable additional memory cards");
+                "Enable extra memory cards");
             if (enabled != config.MultipleMemoryCardsEnabled.Value)
             {
                 config.MultipleMemoryCardsEnabled.Value = enabled;
                 MultipleMemoryCards.EnabledChanged();
                 Run(ActionResult.Success(
                     enabled
-                        ? "Additional memory cards enabled."
-                        : "Additional memory cards disabled."));
+                        ? "Extra memory cards enabled."
+                        : "Extra memory cards disabled."));
             }
 
             string primaryName = MemoryCardDisplayName(MultipleMemoryCards.PrimaryCard);
             GUILayout.Label(
-                $"Primary: {primaryName}  |  selected: {MultipleMemoryCards.ConfiguredCards.Count}  |  additional active: {MultipleMemoryCards.ActiveRunCards.Count}",
+                $"Primary card: {primaryName}  |  saved extras: {MultipleMemoryCards.ConfiguredCards.Count}  |  active extras this run: {MultipleMemoryCards.ActiveRunCards.Count}",
                 mutedStyle);
             GUILayout.Label(
-                "Click a card once to enable it and again to disable it. The selection is saved. A card marked PRIMARY is the normal card chosen by the game and is not counted twice.",
-                mutedStyle);
-            GUILayout.Label(
-                "Removing a card stops its ongoing rules immediately. Bonuses already granted once (for example tickets, slots or starting coins) cannot be taken back safely and therefore remain until the next run.",
+                "PRIMARY = the card CloverPit chose for this run. It is locked.\n" +
+                "ON = enabled as an extra card. OFF = not enabled.\n" +
+                "Click an ON/OFF card to toggle it. Your selection is saved for future runs.",
                 warningStyle);
+            GUILayout.Label(
+                "Enabling every card can glitch or break the run because some card rules overlap. Enable only the cards you actually need.",
+                warningStyle);
+            GUILayout.Label(
+                "Turning a card OFF stops its ongoing rule. One-time bonuses already received (tickets, slots, starting coins) stay for this run.",
+                warningStyle);
+            if (!MultipleMemoryCards.Enabled)
+            {
+                GUILayout.Label(
+                    "Extra cards are currently OFF. Turn on 'Enable extra memory cards' to activate the cards marked ON.",
+                    warningStyle);
+            }
 
             ButtonRow(
-                "Select all",
+                "Select all available",
                 () =>
                 {
                     MultipleMemoryCards.SelectAllConfigured();
-                    Run(ActionResult.Success("All memory cards selected."));
+                    Run(ActionResult.Success("Selected every available memory card as an extra."));
                 },
-                "Clear selection",
+                "Clear all",
                 () =>
                 {
                     MultipleMemoryCards.ClearConfigured();
-                    Run(ActionResult.Success("Additional memory-card selection cleared."));
+                    Run(ActionResult.Success("Cleared the extra memory-card selection."));
                 });
 
-            Section("Card list");
+            Section("Available cards");
             GUILayout.BeginHorizontal();
             GUILayout.Label("Search", labelStyle, GUILayout.Width(90f));
             memoryCardSearch = GUILayout.TextField(
@@ -813,8 +868,7 @@ namespace CloverMod.UI
             GUILayout.EndHorizontal();
 
             int shown = 0;
-            foreach (RunModifierScript.Identifier identifier in
-                     Enum.GetValues(typeof(RunModifierScript.Identifier)))
+            foreach (RunModifierScript.Identifier identifier in MemoryCardIdentifiers)
             {
                 if (!MultipleMemoryCards.IsValidCard(identifier))
                 {
@@ -832,13 +886,25 @@ namespace CloverMod.UI
                 }
 
                 shown++;
-                bool configured = MultipleMemoryCards.IsConfigured(identifier);
                 bool primary = MultipleMemoryCards.PrimaryCard == identifier;
-                string state = primary
-                    ? configured ? "PRIMARY + SAVED" : "PRIMARY"
-                    : configured ? "ON" : "OFF";
                 string dlc = IsFusionMemoryCard(identifier) ? " | FUSION DLC" : string.Empty;
-                GUIStyle style = configured || primary ? primaryButtonStyle : buttonStyle;
+
+                if (primary)
+                {
+                    if (GUILayout.Button(
+                            $"[PRIMARY - LOCKED]  {name}{dlc}",
+                            primaryButtonStyle,
+                            GUILayout.Height(31f)))
+                    {
+                        selectedMemoryCard = identifier;
+                    }
+
+                    continue;
+                }
+
+                bool configured = MultipleMemoryCards.IsConfigured(identifier);
+                string state = configured ? "ON" : "OFF";
+                GUIStyle style = configured ? primaryButtonStyle : buttonStyle;
 
                 if (GUILayout.Button(
                         $"[{state}]  {name}{dlc}",
@@ -849,12 +915,14 @@ namespace CloverMod.UI
                     if (configured)
                     {
                         MultipleMemoryCards.RemoveConfigured(identifier);
-                        Run(ActionResult.Success($"Disabled additional card: {name}."));
+                        Run(ActionResult.Success($"Turned off extra card: {name}."));
                     }
                     else
                     {
-                        MultipleMemoryCards.AddConfigured(identifier);
-                        Run(ActionResult.Success($"Enabled additional card: {name}."));
+                        bool added = MultipleMemoryCards.AddConfigured(identifier);
+                        Run(added
+                            ? ActionResult.Success($"Turned on extra card: {name}.")
+                            : ActionResult.Failure($"Could not turn on additional card: {name} (Fusion DLC or game version unavailable)."));
                     }
                 }
             }
@@ -868,17 +936,17 @@ namespace CloverMod.UI
             {
                 GUILayout.Space(5f);
                 GUILayout.Label(
-                    "Selected: " + MemoryCardDisplayName(selectedMemoryCard.Value),
+                    "Selected card: " + MemoryCardDisplayName(selectedMemoryCard.Value),
                     labelStyle);
                 GUILayout.Label(
                     MemoryCardDescription(selectedMemoryCard.Value),
                     statusStyle);
             }
 
-            Section("Card inventory");
+            Section("Memory card counts");
             bool unlimited = GUILayout.Toggle(
                 config.UnlimitedMemoryCards.Value,
-                "Unlimited memory cards (prevent spending)");
+                "Unlimited memory cards (owned counts do not decrease)");
             if (unlimited != config.UnlimitedMemoryCards.Value)
             {
                 config.UnlimitedMemoryCards.Value = unlimited;
@@ -887,8 +955,9 @@ namespace CloverMod.UI
                         ? "Unlimited memory cards enabled."
                         : "Unlimited memory cards disabled."));
             }
+            GUILayout.Label("Owned copies are spent when a card is used. Win count is the card's saved victory total.", mutedStyle);
 
-            TextActionRow("Owned count", ref memoryCardsInput, "Set all", () =>
+            TextActionRow("Set owned copies", ref memoryCardsInput, "Set all", () =>
             {
                 if (TryParseInt(memoryCardsInput, out int value))
                 {
@@ -896,10 +965,10 @@ namespace CloverMod.UI
                 }
                 else
                 {
-                    Invalid("Enter a whole-number memory-card count.");
+                    Invalid("Enter a whole-number owned-copy count.");
                 }
             });
-            TextActionRow("Win count", ref memoryWinsInput, "Set all", () =>
+            TextActionRow("Set win count", ref memoryWinsInput, "Set all", () =>
             {
                 if (TryParseInt(memoryWinsInput, out int value))
                 {
@@ -907,14 +976,15 @@ namespace CloverMod.UI
                 }
                 else
                 {
-                    Invalid("Enter a whole-number memory-card win count.");
+                    Invalid("Enter a whole-number win count.");
                 }
             });
         }
 
-        private static string MemoryCardDisplayName(
+        private string MemoryCardDisplayName(
             RunModifierScript.Identifier identifier)
         {
+            PrepareMemoryCardCache();
             if (!MultipleMemoryCards.IsValidCard(identifier))
             {
                 return identifier == RunModifierScript.Identifier.defaultModifier
@@ -922,30 +992,49 @@ namespace CloverMod.UI
                     : identifier.ToString();
             }
 
+            if (memoryCardNames.TryGetValue(identifier, out string cachedName))
+            {
+                return cachedName;
+            }
+
+            string name;
             try
             {
-                return RunModifierScript.TitleGet(identifier);
+                name = RunModifierScript.TitleGet(identifier);
             }
             catch
             {
-                return identifier.ToString();
+                name = identifier.ToString();
             }
+
+            memoryCardNames[identifier] = name;
+            return name;
         }
 
-        private static string MemoryCardDescription(
+        private string MemoryCardDescription(
             RunModifierScript.Identifier identifier)
         {
+            PrepareMemoryCardCache();
+            if (memoryCardDescriptions.TryGetValue(identifier, out string cachedDescription))
+            {
+                return cachedDescription;
+            }
+
+            string description;
             try
             {
-                string description = RunModifierScript.DescriptionGet(identifier);
-                return TextMeshProSpriteTag.Replace(
-                    description,
+                string gameDescription = RunModifierScript.DescriptionGet(identifier);
+                description = TextMeshProSpriteTag.Replace(
+                    gameDescription,
                     match => "[" + SplitPascalCase(match.Groups[1].Value) + "]");
             }
             catch
             {
-                return identifier.ToString();
+                description = identifier.ToString();
             }
+
+            memoryCardDescriptions[identifier] = description;
+            return description;
         }
 
         private static string SplitPascalCase(string value)
@@ -962,7 +1051,7 @@ namespace CloverMod.UI
 
         private void DrawSymbols()
         {
-            Section("Symbol spawn weights");
+            Section("Symbol spawn chances");
             foreach (SymbolScript.Kind kind in SymbolKinds)
             {
                 string input = symbolChanceInputs[kind];
@@ -989,9 +1078,9 @@ namespace CloverMod.UI
             ButtonRow(
                 "Load current chances",
                 () => LoadCurrentSymbolChances(showStatus: true),
-                "Equalize unlocked",
+                "Share remaining equally",
                 EqualizeSymbolChances);
-            if (GUILayout.Button("Clear all chance locks", buttonStyle, GUILayout.Height(30f)))
+            if (GUILayout.Button("Unlock all chances", buttonStyle, GUILayout.Height(30f)))
             {
                 foreach (SymbolScript.Kind kind in SymbolKinds)
                 {
@@ -1005,7 +1094,7 @@ namespace CloverMod.UI
                 ApplySymbolChances();
             }
 
-            GUILayout.Label("Editing one value keeps it fixed and proportionally adjusts only unlocked fields to a total of 100. Locked fields never move.", mutedStyle);
+            GUILayout.Label("Changing one value keeps it fixed and shares the remaining 100% across unlocked symbols. Locked values never move.", mutedStyle);
 
             Section("Symbol coin values");
             foreach (SymbolScript.Kind kind in SymbolKinds)
@@ -1030,12 +1119,12 @@ namespace CloverMod.UI
             {
                 ApplySymbolValues();
             }
-            GUILayout.Label("These are the base+bonus values before global symbol multipliers and charm effects.", mutedStyle);
+            GUILayout.Label("Base coin value for each symbol, before global multipliers and charm effects.", mutedStyle);
         }
 
         private void DrawPatterns()
         {
-            Section("Pattern values to add");
+            Section("Pattern coin values to add");
             foreach (PatternScript.Kind kind in PatternKinds)
             {
                 string input = patternValueInputs[kind];
@@ -1046,14 +1135,15 @@ namespace CloverMod.UI
                 GUILayout.EndHorizontal();
             }
 
-            ButtonRow("Add values", () => ApplyPatternValues(false), "Add 10^values", () => ApplyPatternValues(true));
+            ButtonRow("Add values", () => ApplyPatternValues(false), "Add 10^x", () => ApplyPatternValues(true));
             GUILayout.Label("Exponential mode accepts whole-number exponents from 0 to 300.", warningStyle);
         }
 
         private void DrawRunTools()
         {
             Section("Current run");
-            GUILayout.Label(actions.ReadRunDetails(), statusStyle);
+            GUILayout.Label("Live values from the active run.", mutedStyle);
+            GUILayout.Label(ReadRunDetailsCached(), statusStyle);
             ButtonRow(
                 "Refresh run data",
                 () => LoadRunEditorValues(showStatus: true),
@@ -1074,17 +1164,25 @@ namespace CloverMod.UI
 
             Section("Luck editor");
             TextActionRow("Activation luck", ref activationLuckInput, "Set", () => SetLuckInput(activationLuckInput, actions.SetActivationLuck));
-            GUILayout.Label("Activation luck multiplies random charm activation chances. 1.0 = normal; 2.0 = roughly twice the chance.", mutedStyle);
+            GUILayout.Label("Multiplies the chance that a charm activates. 1.0 is normal; 2.0 is about twice as likely.", mutedStyle);
             TextActionRow("Charm luck mult.", ref powerupLuckInput, "Set", () => SetLuckInput(powerupLuckInput, actions.SetPowerupLuck));
-            GUILayout.Label("Charm luck multiplies temporary slot luck granted by charm effects. It does not directly increase every charm's activation chance.", mutedStyle);
+            GUILayout.Label("Multiplies temporary slot luck added by charm effects. It does not raise charm activation chance.", mutedStyle);
             TextActionRow("Store luck", ref storeLuckInput, "Set", () => SetLuckInput(storeLuckInput, actions.SetStoreLuck));
-            GUILayout.Label("Store luck affects luck checks during store rerolls. Higher values improve the chance of a lucky reroll result.", mutedStyle);
+            GUILayout.Label("Improves lucky reroll checks in the store. Higher is better.", mutedStyle);
+            TextActionRow(
+                "Slot luck bonus",
+                ref slotLuckBonusInput,
+                "Apply",
+                ApplySlotLuckBonus,
+                "Reset",
+                ResetSlotLuckBonus);
+            GUILayout.Label("Adds matching symbols directly to each spin. 1 point = 1 matching cell; 15 fills the 3×5 board. Applies on the next spin and is not saved.", mutedStyle);
             ButtonRow(
                 "Reload luck values",
                 () => LoadRunEditorValues(showStatus: true),
                 "Clear timed luck",
                 () => Run(actions.ResetTemporaryLuck()));
-            GUILayout.Label("Valid range for all three fields: 0.5 to 100,000. Vanilla is 1.0. CloverPit has no hard upper cap; CloverMod limits input to 100,000 for safety. Total slot luck shown above is a separate reel-luck value made from temporary and active charm effects.", warningStyle);
+            GUILayout.Label($"Ranges: activation, charm, and store luck 0.5–100,000 (normal 1.0); slot luck bonus 0–{LuckModifierPatch.MaximumBonus:0}. Values outside these ranges are rejected.", warningStyle);
 
             Section("Run value editor");
             if (runEditConfirmation != RunEditTarget.None && Time.realtimeSinceStartup > runEditConfirmationUntil)
@@ -1102,7 +1200,7 @@ namespace CloverMod.UI
                 ref depositInput,
                 runEditConfirmation == RunEditTarget.Deposit ? "CONFIRM" : "Set",
                 () => ConfirmRunEdit(RunEditTarget.Deposit));
-            GUILayout.Label("Deadline level selects the debt-progression step used by the game; it does not change the current round inside that deadline. These fields directly rewrite the active run: click Set once to arm the change for 6 seconds, then click CONFIRM to apply it.", warningStyle);
+            GUILayout.Label("Deadline level chooses the debt-progression step; it does not change the current round. These fields rewrite the active run. Click Set, then CONFIRM within 6 seconds.", warningStyle);
         }
 
         private void DrawExtras()
@@ -1118,12 +1216,12 @@ namespace CloverMod.UI
                 SaveCustomPreset();
             }
             GUILayout.Label(
-                "Normal: 1x speed, normal win animation, Auto off.\n" +
-                "Lucky: Seven 40%, other symbols 10%, activation luck 10.\n" +
-                "Custom: saves or restores your current speed, slot rules, symbol chances and locks.",
+                "Normal: 1x speed, normal animations, Auto off.\n" +
+                "Lucky: Seven 40%, all other symbols 10%, activation luck 10.\n" +
+                "Custom: restores your saved speed, slot settings, symbol chances, and locks.",
                 statusStyle,
                 GUILayout.Height(88f));
-            GUILayout.Label("UNDO always reverses only the latest reversible value change and then becomes empty. Unlocks, achievements, charm discard and other irreversible actions are not stored in Undo.", mutedStyle);
+            GUILayout.Label("Undo only reverses the latest reversible number change. Unlocks, achievements, charm discard, and other irreversible actions are not stored.", mutedStyle);
 
             DrawQualityOfLife();
 
@@ -1137,7 +1235,7 @@ namespace CloverMod.UI
             Section("Slot machine");
             bool autoSlotMode = GUILayout.Toggle(
                 config.AutoSlotMode.Value,
-                "Auto mode (automatically start the next spin)");
+                "Auto mode (start the next spin automatically)");
             if (autoSlotMode != config.AutoSlotMode.Value)
             {
                 config.AutoSlotMode.Value = autoSlotMode;
@@ -1148,9 +1246,10 @@ namespace CloverMod.UI
                 log.LogInfo(autoSlotMode ? "Auto slot mode enabled." : "Auto slot mode disabled.");
                 Run(ActionResult.Success(autoSlotMode ? "Auto mode enabled." : "Auto mode disabled."));
             }
-            GUILayout.Label("Auto starts the next spin when the machine is ready. It is disabled by default and keeps the game's normal animations.", mutedStyle);
+            GUILayout.Label("Auto starts the next spin when the machine is idle. It is off by default and keeps the game's normal animations.", mutedStyle);
 
             Section("Rounds and spins");
+            GUILayout.Label("Adds rounds to the current deadline or spins to the current round.", mutedStyle);
             TextActionRow("Extra rounds", ref extraRoundsInput, "Add", () =>
             {
                 if (TryParseInt(extraRoundsInput, out int value))
@@ -1175,23 +1274,23 @@ namespace CloverMod.UI
             });
 
             Section("Payout / transition animation speed");
-            GUILayout.Label($"Current target: {transitionSpeed}x (this is separate from global game speed)", mutedStyle);
+            GUILayout.Label($"Current target: {transitionSpeed}x. This controls win and charm animation speed, not overall game speed.", mutedStyle);
             int sliderSpeed = Mathf.RoundToInt(GUILayout.HorizontalSlider(transitionSpeed, 1f, 20f, sliderStyle, sliderThumbStyle));
             if (sliderSpeed != transitionSpeed)
             {
                 ApplyTransitionSpeed(sliderSpeed);
             }
-            SpeedButtons(new[] { 1, 2, 5, 10, 20 }, speed => ApplyTransitionSpeed(speed));
+            SpeedButtons(TransitionSpeeds, ApplyTransitionSpeed);
 
             Section("Global game speed");
-            GUILayout.Label($"Target after closing menu: {targetGameSpeed:0.0}x", mutedStyle);
+            GUILayout.Label($"Target after closing menu: {targetGameSpeed:0.0}x. 1x is normal.", mutedStyle);
             float speedValue = GUILayout.HorizontalSlider(targetGameSpeed, 0.25f, 4f, sliderStyle, sliderThumbStyle);
             speedValue = Mathf.Round(speedValue * 4f) / 4f;
             if (!Mathf.Approximately(speedValue, targetGameSpeed))
             {
                 SetGameSpeed(speedValue);
             }
-            FloatSpeedButtons(new[] { 0.5f, 1f, 2f, 4f }, SetGameSpeed);
+            FloatSpeedButtons(GameSpeeds, SetGameSpeed);
 
             bool pause = GUILayout.Toggle(config.PauseWhileOpen.Value, "Pause gameplay while this menu is open");
             if (pause != config.PauseWhileOpen.Value)
@@ -1213,6 +1312,8 @@ namespace CloverMod.UI
             {
                 achievementConfirmationArmed = false;
             }
+
+            GUILayout.Label("Requests every Steam achievement for CloverPit. This cannot be undone.", mutedStyle);
 
             string achievementLabel = achievementConfirmationArmed
                 ? "CLICK AGAIN TO UNLOCK EVERY ACHIEVEMENT"
@@ -1237,7 +1338,7 @@ namespace CloverMod.UI
         {
             try
             {
-                Dictionary<SymbolScript.Kind, float> current = new Dictionary<SymbolScript.Kind, float>();
+                Dictionary<SymbolScript.Kind, float> current = new();
                 float total = 0f;
                 foreach (SymbolScript.Kind kind in SymbolKinds)
                 {
@@ -1271,7 +1372,7 @@ namespace CloverMod.UI
 
                 if (showStatus)
                 {
-                    Run(ActionResult.Success("Loaded and normalized the current in-game symbol chances."));
+                    Run(ActionResult.Success("Loaded current chances and adjusted them to total 100."));
                 }
             }
             catch (Exception exception)
@@ -1308,7 +1409,7 @@ namespace CloverMod.UI
 
         private void ApplySymbolValues()
         {
-            Dictionary<SymbolScript.Kind, BigInteger> values = new Dictionary<SymbolScript.Kind, BigInteger>();
+            Dictionary<SymbolScript.Kind, BigInteger> values = new();
             foreach (SymbolScript.Kind kind in SymbolKinds)
             {
                 if (!TryParseBigInteger(symbolValueInputs[kind], out BigInteger value) || value < BigInteger.Zero)
@@ -1482,7 +1583,7 @@ namespace CloverMod.UI
 
         private void ApplySymbolChances()
         {
-            Dictionary<SymbolScript.Kind, float> values = new Dictionary<SymbolScript.Kind, float>();
+            Dictionary<SymbolScript.Kind, float> values = new();
             foreach (SymbolScript.Kind kind in SymbolKinds)
             {
                 if (!TryParseFloat(symbolChanceInputs[kind], out float value))
@@ -1499,7 +1600,7 @@ namespace CloverMod.UI
 
         private void ApplyPatternValues(bool exponentMode)
         {
-            Dictionary<PatternScript.Kind, double> values = new Dictionary<PatternScript.Kind, double>();
+            Dictionary<PatternScript.Kind, double> values = new();
             foreach (PatternScript.Kind kind in PatternKinds)
             {
                 if (!TryParseDouble(patternValueInputs[kind], out double value))
@@ -1527,15 +1628,7 @@ namespace CloverMod.UI
 
                 if (showStatus)
                 {
-                    int owned = 0;
-                    foreach (CharmInfo info in charmInfos)
-                    {
-                        if (info.Owned)
-                        {
-                            owned++;
-                        }
-                    }
-
+                    int owned = charmInfos.Count(info => info.Owned);
                     Run(ActionResult.Success($"Charm list refreshed: {owned} owned, {charmInfos.Count} known."));
                 }
             }
@@ -1587,6 +1680,11 @@ namespace CloverMod.UI
                 loaded = true;
             }
 
+            if (actions.TryReadSlotLuckBonus(out float slotLuckBonus))
+            {
+                slotLuckBonusInput = slotLuckBonus.ToString("0.###", CultureInfo.InvariantCulture);
+            }
+
             if (actions.TryReadRunEditorValues(out BigInteger debtIndex, out BigInteger deposit))
             {
                 debtIndexInput = debtIndex.ToString(CultureInfo.InvariantCulture);
@@ -1597,7 +1695,7 @@ namespace CloverMod.UI
             if (showStatus)
             {
                 Run(loaded
-                    ? ActionResult.Success("Reloaded the current run and luck values.")
+                    ? ActionResult.Success("Reloaded run and luck values.")
                     : ActionResult.Failure("No active run data could be loaded."));
             }
         }
@@ -1617,13 +1715,37 @@ namespace CloverMod.UI
             }
         }
 
+        private void ApplySlotLuckBonus()
+        {
+            if (!TryParseFloat(slotLuckBonusInput, out float value))
+            {
+                Invalid($"Enter a slot luck bonus between 0 and {LuckModifierPatch.MaximumBonus:0}.");
+                return;
+            }
+
+            Run(actions.SetSlotLuckBonus(value));
+            if (statusSucceeded)
+            {
+                slotLuckBonusInput = value.ToString("0.###", CultureInfo.InvariantCulture);
+            }
+        }
+
+        private void ResetSlotLuckBonus()
+        {
+            Run(actions.ResetSlotLuckBonus());
+            if (statusSucceeded)
+            {
+                slotLuckBonusInput = "0";
+            }
+        }
+
         private void ConfirmRunEdit(RunEditTarget target)
         {
             if (runEditConfirmation != target || Time.realtimeSinceStartup > runEditConfirmationUntil)
             {
                 runEditConfirmation = target;
                 runEditConfirmationUntil = Time.realtimeSinceStartup + 6f;
-                Run(ActionResult.Success("Safety confirmation active for 6 seconds. Click CONFIRM again to apply this direct run change."));
+                Run(ActionResult.Success("Click CONFIRM again within 6 seconds to apply this change."));
                 return;
             }
 
@@ -1631,7 +1753,7 @@ namespace CloverMod.UI
             string input = target == RunEditTarget.DebtIndex ? debtIndexInput : depositInput;
             if (!TryParseBigInteger(input, out BigInteger value))
             {
-                Invalid("Enter a whole number of zero or greater.");
+                Invalid("Enter a whole number (0 or greater).");
                 return;
             }
 
@@ -1658,7 +1780,7 @@ namespace CloverMod.UI
             }
 
             LoadCurrentSymbolChances(showStatus: false);
-            Run(ActionResult.Success("Normal preset applied: 1x speed, vanilla win animations and Auto off."));
+            Run(ActionResult.Success("Normal preset applied: 1x speed, normal animations, Auto off."));
         }
 
         private void ApplyLuckyPreset()
@@ -1723,7 +1845,7 @@ namespace CloverMod.UI
 
             try
             {
-                Dictionary<string, string> fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                Dictionary<string, string> fields = new(StringComparer.OrdinalIgnoreCase);
                 string[] parts = preset.Split(';');
                 foreach (string part in parts)
                 {
@@ -1795,23 +1917,23 @@ namespace CloverMod.UI
 
         private void DrawQualityOfLife()
         {
-            Section("Quality of life (opt-in)");
-            ConfigToggle(config.AutoSkipIntro, "Auto-skip intro scene");
-            ConfigToggle(config.AutoCompleteCorpse, "Auto-fill missing corpse pieces into free drawers");
-            ConfigToggle(config.SkipMemoryPackPunch, "Skip memory-pack punch animation");
-            ConfigToggle(config.AutoFlipMemoryPackCards, "Auto-flip cards during memory-pack deals");
-            ConfigToggle(config.FastMemoryPackFlow, "Fast memory-pack waits and auto-continue");
-            GUILayout.Label("Fast pack flow leaves the Yes/No deal dialogue to you. All QoL switches are disabled by default.", mutedStyle);
+            Section("Quality of life");
+            ConfigToggle(config.AutoSkipIntro, "Auto-skip the intro");
+            ConfigToggle(config.AutoCompleteCorpse, "Auto-fill missing corpse pieces");
+            ConfigToggle(config.SkipMemoryPackPunch, "Skip the memory-pack punch");
+            ConfigToggle(config.AutoFlipMemoryPackCards, "Auto-flip memory-pack cards");
+            ConfigToggle(config.FastMemoryPackFlow, "Fast memory-pack flow");
+            ConfigToggle(config.DisableTwitchIntegration, "Disable Twitch integration");
+            GUILayout.Label("All gameplay options here are off by default. Twitch integration is disabled by default. Fast packs still leave the Yes/No deal choice to you.", mutedStyle);
 
-            ConfigToggle(config.UsePhaseSpeedProfiles, "Use automatic phase speed profiles");
+            ConfigToggle(config.UsePhaseSpeedProfiles, "Use automatic phase speeds");
             if (config.UsePhaseSpeedProfiles.Value)
             {
-                ConfigSpeedSlider("Normal game + animation", config.NormalPhaseSpeed, 4);
+                ConfigSpeedSlider("Normal game", config.NormalPhaseSpeed, 4);
                 ConfigSpeedSlider("Gambling animation", config.GamblingAnimationSpeed, 20);
-                ConfigSpeedSlider("After first jackpot animation", config.JackpotAnimationSpeed, 20);
+                ConfigSpeedSlider("Post-jackpot animation", config.JackpotAnimationSpeed, 20);
                 ConfigSpeedSlider("Cutscene game", config.CutsceneGameSpeed, 4);
                 ConfigSpeedSlider("Charm-discard burst", config.CharmDiscardSpeed, 4);
-                GUILayout.Label("Phase profiles override the two manual speed sliders while enabled. Active payout/charm animations are still temporarily capped at safe 4x.", warningStyle);
             }
         }
 
@@ -1855,6 +1977,12 @@ namespace CloverMod.UI
 
         private void SetGameSpeed(float speed)
         {
+            if (float.IsNaN(speed) || float.IsInfinity(speed))
+            {
+                Invalid("Game speed must be a finite number.");
+                return;
+            }
+
             targetGameSpeed = Mathf.Clamp(speed, 0.25f, 4f);
             gameSpeedChanged = true;
             if (!config.PauseWhileOpen.Value)
@@ -1949,6 +2077,66 @@ namespace CloverMod.UI
             GUILayout.Space(3f);
         }
 
+        private string ReadStatusCached()
+        {
+            if (statusFrame != Time.frameCount)
+            {
+                cachedStatus = actions.ReadStatus();
+                statusFrame = Time.frameCount;
+            }
+
+            return cachedStatus;
+        }
+
+        private string ReadRunDetailsCached()
+        {
+            if (runDetailsFrame != Time.frameCount)
+            {
+                cachedRunDetails = actions.ReadRunDetails();
+                runDetailsFrame = Time.frameCount;
+            }
+
+            return cachedRunDetails;
+        }
+
+        private string ReadCharmSlotsCached()
+        {
+            if (charmSlotsFrame != Time.frameCount)
+            {
+                cachedCharmSlots = actions.ReadCharmSlots();
+                charmSlotsFrame = Time.frameCount;
+            }
+
+            return cachedCharmSlots;
+        }
+
+        private void InvalidateReadoutCaches()
+        {
+            statusFrame = -1;
+            runDetailsFrame = -1;
+            charmSlotsFrame = -1;
+            memoryCardCacheFrame = -1;
+        }
+
+        private void ResetPendingConfirmations()
+        {
+            achievementConfirmationArmed = false;
+            discardConfirmationArmed = false;
+            runEditConfirmation = RunEditTarget.None;
+        }
+
+        private void PrepareMemoryCardCache()
+        {
+            if (memoryCardCacheFrame == Time.frameCount)
+            {
+                return;
+            }
+
+            memoryCardCacheFrame = Time.frameCount;
+            memoryCardNames.Clear();
+            memoryCardDescriptions.Clear();
+        }
+
         private void Run(ActionResult result)
         {
             SetStatus(result);
@@ -1963,6 +2151,7 @@ namespace CloverMod.UI
         {
             statusSucceeded = result.Succeeded;
             statusMessage = result.Message;
+            InvalidateReadoutCaches();
         }
 
         private void EnsureStyles()
@@ -2097,14 +2286,32 @@ namespace CloverMod.UI
 
         private static bool TryParseFloat(string input, out float value)
         {
-            return float.TryParse(input, NumberStyles.Float, CultureInfo.InvariantCulture, out value) ||
-                   float.TryParse(input, NumberStyles.Float, CultureInfo.CurrentCulture, out value);
+            if (float.TryParse(input, NumberStyles.Float, CultureInfo.InvariantCulture, out value) ||
+                float.TryParse(input, NumberStyles.Float, CultureInfo.CurrentCulture, out value))
+            {
+                if (!float.IsNaN(value) && !float.IsInfinity(value))
+                {
+                    return true;
+                }
+            }
+
+            value = 0f;
+            return false;
         }
 
         private static bool TryParseDouble(string input, out double value)
         {
-            return double.TryParse(input, NumberStyles.Float, CultureInfo.InvariantCulture, out value) ||
-                   double.TryParse(input, NumberStyles.Float, CultureInfo.CurrentCulture, out value);
+            if (double.TryParse(input, NumberStyles.Float, CultureInfo.InvariantCulture, out value) ||
+                double.TryParse(input, NumberStyles.Float, CultureInfo.CurrentCulture, out value))
+            {
+                if (!double.IsNaN(value) && !double.IsInfinity(value))
+                {
+                    return true;
+                }
+            }
+
+            value = 0d;
+            return false;
         }
 
         private static string DisplayName(string value)
@@ -2117,10 +2324,26 @@ namespace CloverMod.UI
             return char.ToUpperInvariant(value[0]) + value.Substring(1);
         }
 
+        private static string[] BuildCharmModifierNames()
+        {
+            string[] names = new string[CharmModifiers.Length];
+            for (int index = 0; index < CharmModifiers.Length; index++)
+            {
+                names[index] = ModifierDisplayName(CharmModifiers[index]);
+            }
+
+            return names;
+        }
+
         private static string CharmDisplayName(PowerupScript.Identifier identifier)
         {
+            if (CharmNameCache.TryGetValue(identifier, out string cachedName))
+            {
+                return cachedName;
+            }
+
             string value = identifier.ToString().Replace('_', ' ');
-            System.Text.StringBuilder result = new System.Text.StringBuilder(value.Length + 8);
+            StringBuilder result = new StringBuilder(value.Length + 8);
             for (int index = 0; index < value.Length; index++)
             {
                 char character = value[index];
@@ -2132,45 +2355,35 @@ namespace CloverMod.UI
                 result.Append(character);
             }
 
-            return result.ToString();
+            string name = result.ToString();
+            CharmNameCache[identifier] = name;
+            return name;
         }
 
         private static string ModifierDisplayName(PowerupScript.Modifier modifier)
         {
-            switch (modifier)
+            return modifier switch
             {
-                case PowerupScript.Modifier.symbolMultiplier:
-                    return "Symbol mult.";
-                case PowerupScript.Modifier.patternMultiplier:
-                    return "Pattern mult.";
-                case PowerupScript.Modifier.cloverTicket:
-                    return "Clover ticket";
-                default:
-                    return DisplayName(modifier.ToString());
-            }
+                PowerupScript.Modifier.symbolMultiplier => "Symbol mult.",
+                PowerupScript.Modifier.patternMultiplier => "Pattern mult.",
+                PowerupScript.Modifier.cloverTicket => "Clover ticket",
+                _ => DisplayName(modifier.ToString()),
+            };
         }
 
         private static string PatternDisplayName(PatternScript.Kind kind)
         {
-            switch (kind)
+            return kind switch
             {
-                case PatternScript.Kind.horizontal3:
-                    return "3 horizontal";
-                case PatternScript.Kind.horizontal4:
-                    return "4 horizontal";
-                case PatternScript.Kind.horizontal5:
-                    return "5 horizontal";
-                case PatternScript.Kind.vertical3:
-                    return "3 vertical";
-                case PatternScript.Kind.diagonal3:
-                    return "3 diagonal";
-                case PatternScript.Kind.pyramidInverted:
-                    return "Pyramid inverted";
-                case PatternScript.Kind.triangleInverted:
-                    return "Triangle inverted";
-                default:
-                    return DisplayName(kind.ToString());
-            }
+                PatternScript.Kind.horizontal3 => "3 horizontal",
+                PatternScript.Kind.horizontal4 => "4 horizontal",
+                PatternScript.Kind.horizontal5 => "5 horizontal",
+                PatternScript.Kind.vertical3 => "3 vertical",
+                PatternScript.Kind.diagonal3 => "3 diagonal",
+                PatternScript.Kind.pyramidInverted => "Pyramid inverted",
+                PatternScript.Kind.triangleInverted => "Triangle inverted",
+                _ => DisplayName(kind.ToString()),
+            };
         }
 
         private enum RebindTarget

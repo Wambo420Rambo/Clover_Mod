@@ -313,7 +313,7 @@ namespace CloverMod.Core
 
         public IReadOnlyList<CharmInfo> ReadCharmInfos()
         {
-            List<CharmInfo> result = new List<CharmInfo>();
+            List<CharmInfo> result = new();
             foreach (PowerupScript.Identifier identifier in Enum.GetValues(typeof(PowerupScript.Identifier)))
             {
                 if (!IsRealCharm(identifier))
@@ -499,7 +499,7 @@ namespace CloverMod.Core
                 return ActionResult.Failure($"Symbol chances total {total:0.##}; they must total 100.");
             }
 
-            Dictionary<SymbolScript.Kind, float> previous = new Dictionary<SymbolScript.Kind, float>();
+            Dictionary<SymbolScript.Kind, float> previous = new();
             return Execute("Set symbol chances", () =>
             {
                 foreach (KeyValuePair<SymbolScript.Kind, float> pair in values)
@@ -532,9 +532,19 @@ namespace CloverMod.Core
                 {
                     return ActionResult.Failure($"{pair.Key} coin value must be zero or greater.");
                 }
+
+                // Symbol_CoinsValueExtra_Set clamps the stored extra value to
+                // -basic / 2, so the lowest reachable total is ceil(basic / 2).
+                int basic = GameplayData.Symbol_CoinsValue_GetBasic(pair.Key);
+                int minimum = basic - basic / 2;
+                if (pair.Value < minimum)
+                {
+                    return ActionResult.Failure(
+                        $"{pair.Key} coin value must be at least {minimum}; the game cannot lower a symbol below half its base value.");
+                }
             }
 
-            Dictionary<SymbolScript.Kind, BigInteger> previous = new Dictionary<SymbolScript.Kind, BigInteger>();
+            Dictionary<SymbolScript.Kind, BigInteger> previous = new();
             return Execute("Set symbol coin values", () =>
             {
                 foreach (KeyValuePair<SymbolScript.Kind, BigInteger> pair in values)
@@ -556,7 +566,7 @@ namespace CloverMod.Core
 
         public ActionResult ResetSymbolCoinBonuses(IEnumerable<SymbolScript.Kind> kinds)
         {
-            Dictionary<SymbolScript.Kind, BigInteger> previous = new Dictionary<SymbolScript.Kind, BigInteger>();
+            Dictionary<SymbolScript.Kind, BigInteger> previous = new();
             return Execute("Reset symbol coin bonuses", () =>
             {
                 foreach (SymbolScript.Kind kind in kinds)
@@ -590,7 +600,7 @@ namespace CloverMod.Core
                 }
             }
 
-            Dictionary<PatternScript.Kind, double> previous = new Dictionary<PatternScript.Kind, double>();
+            Dictionary<PatternScript.Kind, double> previous = new();
             return Execute("Add pattern values", () =>
             {
                 foreach (KeyValuePair<PatternScript.Kind, double> pair in values)
@@ -616,7 +626,7 @@ namespace CloverMod.Core
             {
                 return string.Format(
                     CultureInfo.CurrentCulture,
-                    "Seed: {0}\nDebt: {1}   Deadline level: {2}   Deposit: {3}\nRounds left: {4}   Current deadline round: {5}   Spins left: {6}\nSlot luck: {7:0.###}   Activation: {8:0.###}   Charm mult.: {9:0.###}   Store: {10:0.###}   Temporary: {11:0.###}\nPattern multiplier: {12}   Symbol multiplier: {13}   Interest: {14:0.###}",
+                    "Seed: {0}\nDebt: {1}   Deadline level: {2}   Deposit: {3}\nRounds left: {4}   Current deadline round: {5}   Spins left: {6}\nSlot luck: {7:0.###}   CloverMod bonus: {15:0.###}\nActivation: {8:0.###}   Charm luck: {9:0.###}   Store luck: {10:0.###}   Temporary luck: {11:0.###}\nPattern mult.: {12}   Symbol mult.: {13}   Interest: {14:0.###}",
                     GameplayData.SeedGetAsString(),
                     ClassExtensions.ToStringSmart(GameplayData.DebtGet()),
                     ClassExtensions.ToStringSmart(GameplayData.DebtIndexGet()),
@@ -624,14 +634,15 @@ namespace CloverMod.Core
                     GameplayData.RoundsLeftToDeadline(),
                     GameplayData.RoundOfDeadlineGet(),
                     GameplayData.SpinsLeftGet(),
-                    GameplayData.LuckGet(),
+                    ReadLuckTotal(),
                     GameplayData.ActivationLuckGet(),
                     GameplayData.PowerupLuckGet(),
                     GameplayData.StoreLuckGet(),
-                    GameplayData.ExtraLuck_GetTotal(),
+                    Math.Max(0f, GameplayData.ExtraLuck_GetTotal() - LuckModifierPatch.Bonus),
                     ClassExtensions.ToStringSmart(GameplayData.AllPatternsMultiplierGet(false)),
                     ClassExtensions.ToStringSmart(GameplayData.AllSymbolsMultiplierGet(false)),
-                    GameplayData.InterestRateGet());
+                    GameplayData.InterestRateGet(),
+                    LuckModifierPatch.Bonus);
             }
             catch
             {
@@ -648,6 +659,21 @@ namespace CloverMod.Core
             catch
             {
                 return string.Empty;
+            }
+        }
+
+        private static float ReadLuckTotal()
+        {
+            // LuckGet() spends CatToy lucky spins as a side effect. Reading the
+            // run details must not consume them, so preserve the charge count.
+            int catToySpins = GameplayData.Powerup_CatToy_LuckySpins;
+            try
+            {
+                return GameplayData.LuckGet();
+            }
+            finally
+            {
+                GameplayData.Powerup_CatToy_LuckySpins = catToySpins;
             }
         }
 
@@ -722,6 +748,40 @@ namespace CloverMod.Core
             });
         }
 
+        public bool TryReadSlotLuckBonus(out float bonus)
+        {
+            bonus = LuckModifierPatch.Bonus;
+            return true;
+        }
+
+        public ActionResult SetSlotLuckBonus(float value)
+        {
+            if (float.IsNaN(value) || float.IsInfinity(value) || value < 0f || value > LuckModifierPatch.MaximumBonus)
+            {
+                return ActionResult.Failure(
+                    $"Slot luck bonus must be between 0 and {LuckModifierPatch.MaximumBonus:0}.");
+            }
+
+            float previous = LuckModifierPatch.Bonus;
+            return Execute("Set slot luck bonus", () =>
+            {
+                LuckModifierPatch.SetBonus(value);
+                return value <= 0f
+                    ? "Slot luck bonus cleared."
+                    : $"Slot luck bonus set to {value:0.###}; it applies to the next spin.";
+            }, () => LuckModifierPatch.SetBonus(previous));
+        }
+
+        public ActionResult ResetSlotLuckBonus()
+        {
+            float previous = LuckModifierPatch.Bonus;
+            return Execute("Reset slot luck bonus", () =>
+            {
+                LuckModifierPatch.Reset();
+                return "Slot luck bonus cleared.";
+            }, () => LuckModifierPatch.SetBonus(previous));
+        }
+
         public ActionResult SetDeadlineLevel(BigInteger value)
         {
             if (value < BigInteger.Zero)
@@ -764,17 +824,16 @@ namespace CloverMod.Core
                     throw new InvalidOperationException("Gameplay data is not ready.");
                 }
 
-                data._phone_pickedUpOnceLastDeadline = false;
-                data._phone_bookSpecialCall = true;
-                data._phoneAlreadyTransformed = false;
-                data._phone_SpecialCalls_Counter = 3;
-
                 PhoneUiScript phoneUi = UnityEngine.Object.FindFirstObjectByType<PhoneUiScript>();
                 if (phoneUi == null || definePhoneStuffMethod == null)
                 {
                     throw new InvalidOperationException("Phone UI is not available in the current scene.");
                 }
 
+                data._phone_pickedUpOnceLastDeadline = false;
+                data._phone_bookSpecialCall = true;
+                data._phoneAlreadyTransformed = false;
+                data._phone_SpecialCalls_Counter = 3;
                 definePhoneStuffMethod.Invoke(phoneUi, new object[] { true });
                 return "Phone transformation triggered.";
             });
@@ -898,13 +957,18 @@ namespace CloverMod.Core
                 return ActionResult.Failure("Extra spins must be between 1 and 1,000,000.");
             }
 
+            if (GameplayData.Instance == null)
+            {
+                return ActionResult.Failure("Start or continue a run before adding extra spins.");
+            }
+
             int previous = 0;
             return Execute("Add extra spins", () =>
             {
-                previous = GameplayData.SpinsLeftGet();
+                previous = GameplayData.ExtraSpinsGet(false);
                 GameplayData.ExtraSpinsAdd(value);
                 return $"Added {value:N0} extra spins.";
-            }, () => GameplayData.SpinsLeftSet(previous));
+            }, () => GameplayData.ExtraSpinsSet(previous));
         }
 
         public ActionResult SetTransitionSpeed(int value)

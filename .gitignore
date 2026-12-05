@@ -1,13 +1,10 @@
-# Visual Studio / Build artifacts
+# Build output
 bin/
 obj/
-packages/
-*.csproj.user
-*.suo
-*.pdb
-*.cache
-*.log
 
-# IDE-specific folders
+# IDE state
 .vs/
-.vscode/
+.idea/
+
+# Local development-only runtime tests (not shipped)
+Tests.Runtime/

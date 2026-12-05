@@ -11,7 +11,7 @@ namespace CloverMod.Configuration
                 "Hotkeys",
                 "MenuKey",
                 KeyCode.M,
-                "Primary key used to open and close CloverMod.");
+                "Key that opens and closes CloverMod.");
 
             if (MenuKey.Value == KeyCode.F2)
             {
@@ -22,90 +22,96 @@ namespace CloverMod.Configuration
                 "Hotkeys",
                 "FallbackMenuKey",
                 KeyCode.Insert,
-                "Recovery key for laptops or keyboards where the primary function key is unavailable. Set to None to disable.");
+                "Backup key if the main menu key does not work. Set to None to disable.");
 
             AutoSlotMode = config.Bind(
                 "Slot Machine",
                 "AutoSlotMode",
                 false,
-                "Automatically starts the next slot spin when the machine is ready.");
+                "Automatically start the next spin when the slot machine is idle.");
 
             AutoSkipIntro = config.Bind(
                 "Quality of Life",
                 "AutoSkipIntro",
                 false,
-                "Automatically skips scene 1 and loads the main game scene.");
+                "Skip the intro scene and go straight to the main game.");
 
             AutoCompleteCorpse = config.Bind(
                 "Quality of Life",
                 "AutoCompleteCorpse",
                 false,
-                "Once per run, puts missing skeleton limbs into available drawers during preparation.");
+                "Once per run, place missing skeleton pieces into free drawers.");
 
             SkipMemoryPackPunch = config.Bind(
                 "Quality of Life",
                 "SkipMemoryPackPunch",
                 false,
-                "Skips the punch animation when opening a memory-card pack.");
+                "Skip the punch animation when opening a memory-card pack.");
 
             AutoFlipMemoryPackCards = config.Bind(
                 "Quality of Life",
                 "AutoFlipMemoryPackCards",
                 false,
-                "Automatically requests flips for face-down cards while a memory-card deal is running.");
+                "Automatically flip face-down cards during memory-card deals.");
 
             FastMemoryPackFlow = config.Bind(
                 "Quality of Life",
                 "FastMemoryPackFlow",
                 false,
-                "Shortens memory-card pack waits and automatically continues non-dialogue pack prompts.");
+                "Speed up memory-card pack waits and continue non-dialogue prompts automatically. Yes/No choices are still yours.");
+
+            DisableTwitchIntegration = config.Bind(
+                "Quality of Life",
+                "DisableTwitchIntegration",
+                true,
+                "Stop CloverPit's Twitch login polling and hide Twitch mode. Turn this off to use Twitch features.");
 
             UsePhaseSpeedProfiles = config.Bind(
                 "Quality of Life",
                 "UsePhaseSpeedProfiles",
                 false,
-                "Automatically applies the configured normal, gambling, jackpot, cutscene, and charm-discard speeds.");
+                "Automatically use the phase speed settings below.");
 
             NormalPhaseSpeed = BindSpeed(config, "NormalPhaseSpeed", 1,
-                "Game and transition speed outside accelerated phases.", 1, 4);
+                "Game speed during normal play.", 1, 4);
             GamblingAnimationSpeed = BindSpeed(config, "GamblingAnimationSpeed", 4,
-                "Payout/transition speed during gambling.", 1, 20);
+                "Animation speed during gambling.", 1, 20);
             JackpotAnimationSpeed = BindSpeed(config, "JackpotAnimationSpeed", 10,
-                "Payout/transition speed after the run has recorded its first jackpot.", 1, 20);
+                "Animation speed after the first jackpot.", 1, 20);
             CutsceneGameSpeed = BindSpeed(config, "CutsceneGameSpeed", 3,
-                "Global game speed during cutscenes.", 1, 4);
+                "Game speed during cutscenes.", 1, 4);
             CharmDiscardSpeed = BindSpeed(config, "CharmDiscardSpeed", 4,
-                "Temporary game and transition speed immediately after discarding a charm.", 1, 4);
+                "Temporary game and animation speed after discarding a charm.", 1, 4);
 
             PauseWhileOpen = config.Bind(
                 "Menu",
                 "PauseWhileOpen",
                 true,
-                "Pause gameplay while the CloverMod menu is open.");
+                "Pause the game while the CloverMod menu is open.");
 
             UnlimitedMemoryCards = config.Bind(
                 "Cheats",
                 "UnlimitedMemoryCards",
                 false,
-                "Prevents owned memory-card counts from decreasing. Opt-in because it changes normal progression.");
+                "Prevent memory-card owned counts from decreasing.");
 
             MultipleMemoryCardsEnabled = config.Bind(
                 "Cheats",
                 "MultipleMemoryCardsEnabled",
                 false,
-                "Allows multiple memory cards to be active during one run.");
+                "Allow the extra memory cards selected on the Memory Cards tab.");
 
             AdditionalMemoryCards = config.Bind(
                 "Cheats",
                 "AdditionalMemoryCards",
                 string.Empty,
-                "Comma-separated list of additional active memory cards.");
+                "Internal list of selected extra memory cards.");
 
             CustomPreset = config.Bind(
                 "Presets",
                 "CustomPreset",
                 string.Empty,
-                "Internal storage for the custom CloverMod preset.");
+                "Internal saved custom preset.");
 
             RemoveLegacyEntries(config);
         }
@@ -125,6 +131,8 @@ namespace CloverMod.Configuration
         public ConfigEntry<bool> AutoFlipMemoryPackCards { get; }
 
         public ConfigEntry<bool> FastMemoryPackFlow { get; }
+
+        public ConfigEntry<bool> DisableTwitchIntegration { get; }
 
         public ConfigEntry<bool> UsePhaseSpeedProfiles { get; }
 

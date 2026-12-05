@@ -1,3 +1,5 @@
+using System;
+using System.Reflection;
 using BepInEx;
 using BepInEx.Logging;
 using CloverMod.Configuration;
@@ -15,7 +17,7 @@ namespace CloverMod
     {
         public const string PluginGuid = "Clovermod";
         public const string PluginName = "Clover Mod";
-        public const string PluginVersion = "2.0.0";
+        public const string PluginVersion = "2.1.0";
 
         private Harmony harmony;
         private CloverMenu menu;
@@ -37,9 +39,44 @@ namespace CloverMod
         private void OnEnable()
         {
             harmony = new Harmony(PluginGuid);
-            harmony.PatchAll(typeof(Plugin).Assembly);
+            ApplyHarmonyPatches();
+            try
+            {
+                LuckModifierPatch.Apply(harmony);
+                MethodInfo luckMethod = AccessTools.Method(typeof(GameplayData), nameof(GameplayData.ExtraLuck_GetTotal));
+                HarmonyLib.Patches patchInfo = Harmony.GetPatchInfo(luckMethod);
+                Logger.LogInfo($"Luck modifier patch attached: {patchInfo?.Postfixes.Count ?? 0} postfix(es).");
+            }
+            catch (Exception exception)
+            {
+                Logger.LogError($"Luck modifier patch failed: {exception}");
+            }
+
             Logger.LogInfo(
                 $"{PluginName} v{PluginVersion} loaded. Menu: {Settings.MenuKey.Value}; fallback: {Settings.FallbackMenuKey.Value}.");
+        }
+
+        private void ApplyHarmonyPatches()
+        {
+            int processed = 0;
+            int failed = 0;
+            foreach (Type type in AccessTools.GetTypesFromAssembly(typeof(Plugin).Assembly))
+            {
+                try
+                {
+                    if (harmony.CreateClassProcessor(type).Patch() != null)
+                    {
+                        processed++;
+                    }
+                }
+                catch (Exception exception)
+                {
+                    failed++;
+                    Logger.LogError($"Harmony patch class {type.FullName} failed: {exception}");
+                }
+            }
+
+            Logger.LogInfo($"Harmony patch pass complete: {processed} class(es) processed, {failed} failure(s).");
         }
 
         private void Update()

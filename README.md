@@ -11,7 +11,7 @@ CloverMod is an in-game utility, cheat, and quality-of-life menu for **CloverPit
 3. Start CloverPit.
 4. Press **M** to open CloverMod. **Insert** is the default recovery key.
 
-The BepInEx log should contain `Clover Mod v2.0.0 loaded`. Keep only one copy of `CloverMod.dll` in the plugins folder.
+The BepInEx log should contain `Clover Mod v2.1.0 loaded`. Keep only one copy of `CloverMod.dll` in the plugins folder.
 
 ## Features
 
@@ -43,6 +43,7 @@ The BepInEx log should contain `Clover Mod v2.0.0 loaded`. Keep only one copy of
 ### Run tools
 
 - Inspect the current seed, coins, debt, deposit, Deadline level, rounds, spins, interest, luck, and multipliers.
+- Add a flat slot-luck bonus (`0`–`15`). Each point adds one matching reel cell; `15` fills the 3×5 board.
 - Copy the current seed.
 - Safely edit active-run values with validation.
 - Apply Normal and Lucky presets or save a persistent Custom preset.
@@ -51,29 +52,41 @@ The BepInEx log should contain `Clover Mod v2.0.0 loaded`. Keep only one copy of
 
 ### Slot and memory cards
 
-- Optional **Auto mode** starts the next slot spin when the machine is ready.
-- Select any number of additional memory cards from a dedicated searchable tab.
-- Click a card to enable or disable it; the selection is saved between launches.
-- Stack the normal card chosen by CloverPit with the selected standard and Fusion-DLC card effects.
-- Set owned and victory counts for every memory card.
+- Optional **Auto mode** starts the next slot spin when the machine is idle.
+- Select extra memory cards from the searchable **Memory Cards** tab. Click a card to select or deselect it; the selection is saved.
+- Stack the normal card chosen by CloverPit with the standard and Fusion-DLC cards you selected.
+- Set owned-copy and win counts for every memory card.
 - Optionally prevent owned memory-card counts from decreasing.
 
-Auto mode uses CloverPit's normal spin call. Costs, statistics, charms, results, and slot animations continue through the normal game logic.
+Auto mode uses CloverPit's normal spin call. Costs, statistics, charms, results, and slot animations continue through normal game logic.
 
-Additional cards do not replace or consume the primary card chosen through CloverPit's normal flow. Continuous effects stop when a card is disabled. One-time setup effects already granted in the current run cannot be safely reversed; disabling them takes full effect on the next run. Runs with additional cards are marked as non-verifiable.
+### Memory-card labels
+
+| Label | Meaning |
+| --- | --- |
+| **PRIMARY** | The card CloverPit chose for this run. It is locked and cannot be toggled. |
+| **ON** | Enabled as an extra card for future runs. |
+| **OFF** | Not enabled as an extra card. |
+
+Only non-primary cards can be toggled. The selection is saved between launches.
+
+> Enabling every card can glitch or break a run because some card rules overlap. Enable only the cards you actually need.
+
+Extra cards do not replace or consume the primary card. Turning a card off stops its ongoing effect. One-time bonuses already received in the current run (tickets, slots, starting coins) cannot be safely reversed and remain until the next run. Runs with extra cards are marked as non-verifiable.
 
 ## Quality-of-life options
 
-All QoL switches are **off by default** and can be changed under `Extras → Quality of life` or in `BepInEx/config/Clovermod.cfg`.
+All gameplay QoL switches are **off by default**. Twitch integration is **disabled by default**. Options can be changed under `Extras → Quality of life` or in `BepInEx/config/Clovermod.cfg`.
 
 | Option | Default | Behavior |
 | --- | ---: | --- |
-| Auto-skip intro | Off | Skips scene 1 and enters the main game automatically. |
-| Auto-complete corpse | Off | Once per run, puts missing skeleton limbs into available drawers. |
-| Skip memory-pack punch | Off | Removes the pack-punch animation. |
-| Auto-flip pack cards | Off | Requests normal flips for face-down cards during pack deals. |
-| Fast memory-pack flow | Off | Shortens waits and continues non-dialogue pack prompts automatically. |
-| Phase speed profiles | Off | Applies the configured speed for normal play, gambling, post-jackpot animations, cutscenes, and charm discards. |
+| Auto-skip intro | Off | Skips the intro and opens the main game. |
+| Auto-complete corpse | Off | Once per run, fills free drawers with missing skeleton pieces. |
+| Skip memory-pack punch | Off | Removes the punch animation when opening a pack. |
+| Auto-flip pack cards | Off | Flips face-down cards during memory-pack deals. |
+| Fast memory-pack flow | Off | Shortens pack waits and continues non-dialogue prompts. Yes/No choices remain yours. |
+| Phase speed profiles | Off | Applies the speeds below for normal play, gambling, post-jackpot animations, cutscenes, and charm discards. |
+| Disable Twitch integration | On | Stops `id.twitch.tv` login polling and hides Twitch mode. |
 
 Fast memory packs preserve the original deal coroutine and leave the Yes/No deal decision to the player.
 
@@ -87,8 +100,6 @@ The default phase-profile values are:
 | Cutscenes | 3x |
 | Charm-discard burst | 4x |
 
-Phase profiles override the two manual speed sliders while enabled.
-
 ## Controls and configuration
 
 | Setting | Default | Description |
@@ -100,6 +111,7 @@ Phase profiles override the two manual speed sliders while enabled.
 | `UnlimitedMemoryCards` | Off | Prevents owned memory-card counts from being spent. |
 | `MultipleMemoryCardsEnabled` | Off | Enables the additional cards selected in the Memory Cards tab. |
 | `AdditionalMemoryCards` | Empty | Internal comma-separated storage for the selected additional cards. |
+| `DisableTwitchIntegration` | On | Stops CloverPit's Twitch OAuth polling and repeated `id.twitch.tv` requests. Disable this setting to use Twitch mode. |
 
 Both menu keys can also be rebound inside CloverMod. If neither binding works, close the game and set either key in `BepInEx/config/Clovermod.cfg` to a valid `UnityEngine.KeyCode`, such as `F4`, `Home`, or `Insert`.
 
@@ -108,7 +120,7 @@ Both menu keys can also be rebound inside CloverMod. If neither binding works, c
 - Payout and charm animations temporarily use at most **4x animation speed** to avoid black screens. The selected target is restored after the animation.
 - Camera movement is clamped to prevent high-speed transitions from overshooting outside the room.
 - Global game speed and payout/transition animation speed are separate controls.
-- Activation, charm, and store luck accept `0.5` to `100,000`. Vanilla is `1.0`; CloverPit itself clamps these values to at least `0.5`.
+- Activation, charm, and store luck accept `0.5` to `100,000`. The slot-luck bonus accepts `0` to `15`. Values outside those ranges are rejected.
 - Deadline and Deposit edits require two clicks within six seconds.
 - Charm discard and achievement unlocking also require confirmation because their effects cannot be safely undone.
 - Undo stores only the latest supported numeric change. Unlocks, achievements, charm discard, and other irreversible actions are not included.
@@ -147,7 +159,7 @@ Version 2.0 automatically removes obsolete Skip Reel, Skip Winning Animation, Tu
 ## Troubleshooting
 
 - **Menu does not open:** try `Insert`, then verify `MenuKey` and `FallbackMenuKey` in the configuration file.
-- **Plugin does not load:** check `BepInEx/LogOutput.log` for `Clover Mod v2.0.0 loaded` and confirm that BepInEx is the Mono build.
+- **Plugin does not load:** check `BepInEx/LogOutput.log` for `Clover Mod v2.1.0 loaded` and confirm that BepInEx is the Mono build.
 - **Duplicate behavior or patches:** remove older CloverMod DLLs and keep only `BepInEx/plugins/CloverMod.dll`.
 - **Speed behaves unexpectedly:** disable automatic phase speed profiles before using the manual global and animation-speed sliders.
 
@@ -171,14 +183,25 @@ Alternatively, set the `CLOVERPIT_DIR` environment variable. The compiled plugin
 ## Project structure
 
 ```text
-Configuration/  Persistent BepInEx settings
-Core/           Validated game actions and QoL state handling
-Patches/        Focused Harmony patches and safety fixes
-UI/             Unity OnGUI/GUILayout menu and hotkey rebinding
-Plugin.cs       Plugin lifecycle and update routing
+Configuration/      Persistent BepInEx settings
+Core/               Validated game actions and QoL state handling
+Patches/            Focused Harmony patches and safety fixes
+UI/                 Unity OnGUI/GUILayout menu and hotkey rebinding
+Tests/              Standalone console test runner (separate from the plugin build)
+Plugin.cs           Plugin lifecycle and update routing
 ```
 
 The menu uses Unity's built-in `OnGUI`/`GUILayout` API from `UnityEngine.IMGUIModule.dll`. It does **not** use the unrelated third-party ImGui.NET package.
+
+## Testing
+
+The plugin project excludes `Tests/**/*.cs`; the test runner is built separately and resolves the local game assemblies at runtime.
+
+```powershell
+dotnet run --project Tests\CloverMod.Tests.csproj -c Release -p:GameDir="C:\Program Files (x86)\Steam\steamapps\common\CloverPit"
+```
+
+The runner exits with code `0` only when every test passes. See `Tests/README.md` for coverage and limitations.
 
 ## License
 

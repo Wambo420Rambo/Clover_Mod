@@ -159,7 +159,7 @@ namespace CloverMod.Patches
         }
     }
 
-    [HarmonyPatch(typeof(AbilityScript), nameof(AbilityScript.CanBePicked))]
+    [HarmonyPatch(typeof(AbilityScript), nameof(AbilityScript.CanBePicked), new Type[0])]
     internal static class MultipleMemoryCardsStoreAbilityPatch
     {
         private static bool Prefix(AbilityScript.Identifier ___identifier, ref bool __result)
@@ -464,6 +464,11 @@ namespace CloverMod.Patches
 
             bool discard = R.Rng_RunMod.FlipCoin;
             RunModifierScript.TriggerAnimation_IfEquipped(card);
+            if (PowerupScript.array_InDrawer == null)
+            {
+                return;
+            }
+
             for (int index = 0; index < PowerupScript.array_InDrawer.Length; index++)
             {
                 PowerupScript charm = PowerupScript.array_InDrawer[index];
@@ -491,6 +496,11 @@ namespace CloverMod.Patches
                 return;
             }
 
+            if (StoreCapsuleScript.storePowerups == null)
+            {
+                return;
+            }
+
             for (int index = 0; index < StoreCapsuleScript.storePowerups.Length; index++)
             {
                 StoreCapsuleScript.storePowerups[index] = null;
@@ -514,6 +524,7 @@ namespace CloverMod.Patches
         {
             RunModifierScript.Identifier card = RunModifierScript.Identifier.charmsRecycling;
             if (!MultipleMemoryCards.NeedsManualEffect(card) ||
+                PowerupScript.list_EquippedNormal == null ||
                 PowerupScript.list_EquippedNormal.Count <= 5)
             {
                 return;

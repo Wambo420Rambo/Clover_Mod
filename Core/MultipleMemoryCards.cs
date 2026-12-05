@@ -8,14 +8,11 @@ namespace CloverMod.Core
 {
     internal static class MultipleMemoryCards
     {
-        private static readonly HashSet<RunModifierScript.Identifier> configuredCards =
-            new HashSet<RunModifierScript.Identifier>();
+        private static readonly HashSet<RunModifierScript.Identifier> configuredCards = new();
 
-        private static readonly HashSet<RunModifierScript.Identifier> activeRunCards =
-            new HashSet<RunModifierScript.Identifier>();
+        private static readonly HashSet<RunModifierScript.Identifier> activeRunCards = new();
 
-        private static readonly HashSet<RunModifierScript.Identifier> appliedSetupCards =
-            new HashSet<RunModifierScript.Identifier>();
+        private static readonly HashSet<RunModifierScript.Identifier> appliedSetupCards = new();
 
         private static readonly FieldInfo CurrentCardField =
             AccessTools.Field(typeof(GameplayData), "runModifierPicked");
@@ -41,7 +38,7 @@ namespace CloverMod.Core
 
         internal static bool AddConfigured(RunModifierScript.Identifier identifier)
         {
-            if (!IsValidCard(identifier))
+            if (!IsValidCard(identifier) || identifier == primaryCard || !CanUseCard(identifier))
             {
                 return false;
             }
@@ -70,7 +67,7 @@ namespace CloverMod.Core
 
         internal static void ClearConfigured()
         {
-            if (configuredCards.Count == 0)
+            if (configuredCards.Count == 0 && activeRunCards.Count == 0)
             {
                 return;
             }
@@ -89,7 +86,7 @@ namespace CloverMod.Core
         {
             foreach (RunModifierScript.Identifier identifier in Enum.GetValues(typeof(RunModifierScript.Identifier)))
             {
-                if (IsValidCard(identifier))
+                if (IsValidCard(identifier) && identifier != primaryCard && CanUseCard(identifier))
                 {
                     configuredCards.Add(identifier);
                 }
@@ -132,14 +129,16 @@ namespace CloverMod.Core
 
         internal static bool IsActive(RunModifierScript.Identifier identifier)
         {
-            return primaryCard == identifier ||
-                   GetCurrentCard() == identifier ||
-                   (Enabled && activeRunCards.Contains(identifier));
+            return CanUseCard(identifier) &&
+                   (primaryCard == identifier ||
+                    GetCurrentCard() == identifier ||
+                    (Enabled && activeRunCards.Contains(identifier)));
         }
 
         internal static bool IsAdditionalActive(RunModifierScript.Identifier identifier)
         {
             return Enabled &&
+                   CanUseCard(identifier) &&
                    primaryCard != identifier &&
                    activeRunCards.Contains(identifier);
         }
@@ -187,7 +186,7 @@ namespace CloverMod.Core
                 return;
             }
 
-            string[] entries = configuredText.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+            string[] entries = configuredText.Split([','], StringSplitOptions.RemoveEmptyEntries);
 
             foreach (string entry in entries)
             {
@@ -213,6 +212,11 @@ namespace CloverMod.Core
         private static void RefreshActiveCards()
         {
             activeRunCards.Clear();
+            if (configuredCards.Remove(primaryCard))
+            {
+                SaveConfigured();
+            }
+
             if (!Enabled)
             {
                 return;
@@ -220,7 +224,7 @@ namespace CloverMod.Core
 
             foreach (RunModifierScript.Identifier identifier in configuredCards)
             {
-                if (IsValidCard(identifier) && identifier != primaryCard)
+                if (IsValidCard(identifier) && identifier != primaryCard && CanUseCard(identifier))
                 {
                     activeRunCards.Add(identifier);
                 }
@@ -229,7 +233,7 @@ namespace CloverMod.Core
 
         private static string SerializeConfigured()
         {
-            List<string> cardNames = new List<string>();
+            List<string> cardNames = new();
             foreach (RunModifierScript.Identifier identifier in configuredCards)
             {
                 cardNames.Add(identifier.ToString());
@@ -260,12 +264,12 @@ namespace CloverMod.Core
 
         private static void ApplyPendingSetupEffects()
         {
-            if (!Enabled || GameplayMaster.instance == null)
+            if (!Enabled || !GameplayMaster.instance)
             {
                 return;
             }
 
-            List<RunModifierScript.Identifier> orderedCards = new List<RunModifierScript.Identifier>(activeRunCards);
+            List<RunModifierScript.Identifier> orderedCards = new(activeRunCards);
             orderedCards.Sort((left, right) => ((int)left).CompareTo((int)right));
 
             foreach (RunModifierScript.Identifier identifier in orderedCards)
