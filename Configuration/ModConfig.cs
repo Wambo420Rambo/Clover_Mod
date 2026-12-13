@@ -12,7 +12,7 @@ namespace CloverMod.Configuration
                 "MenuKey",
                 KeyCode.M,
                 "Key that opens and closes CloverMod.");
-
+            
             if (MenuKey.Value == KeyCode.F2)
             {
                 MenuKey.Value = KeyCode.M;
@@ -89,6 +89,24 @@ namespace CloverMod.Configuration
                 true,
                 "Pause the game while the CloverMod menu is open.");
 
+            UseLegacyMenu = config.Bind(
+                "Menu",
+                "UseLegacyMenu",
+                false,
+                "Always use the built-in IMGUI menu, even while the CloverMod overlay (Laniakea) is connected. Off: the IMGUI menu only opens when no overlay is connected.");
+
+            AutoStartOverlay = config.Bind(
+                "Menu",
+                "AutoStartOverlay",
+                true,
+                "Start the CloverMod overlay (CloverMod.Menu.exe) together with the game.");
+
+            OverlayPath = config.Bind(
+                "Menu",
+                "OverlayPath",
+                string.Empty,
+                "Full path to CloverMod.Menu.exe. Empty: BepInEx\\CloverMod.Menu\\CloverMod.Menu.exe.");
+
             UnlimitedMemoryCards = config.Bind(
                 "Cheats",
                 "UnlimitedMemoryCards",
@@ -147,6 +165,12 @@ namespace CloverMod.Configuration
         public ConfigEntry<int> CharmDiscardSpeed { get; }
 
         public ConfigEntry<bool> PauseWhileOpen { get; }
+
+        public ConfigEntry<bool> UseLegacyMenu { get; }
+
+        public ConfigEntry<bool> AutoStartOverlay { get; }
+
+        public ConfigEntry<string> OverlayPath { get; }
 
         public ConfigEntry<bool> UnlimitedMemoryCards { get; }
 

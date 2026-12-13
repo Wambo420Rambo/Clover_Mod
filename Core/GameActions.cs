@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Numerics;
 using System.Reflection;
 using BepInEx.Logging;
@@ -24,6 +25,7 @@ namespace CloverMod.Core
         private readonly ManualLogSource log;
         private readonly UndoManager undo;
         private readonly FieldInfo sixChanceField = AccessTools.Field(typeof(GameplayData), "_666Chance");
+        private readonly FieldInfo drawerUnlockedField = AccessTools.Field(typeof(DrawersScript), "drawerIsUnlocked");
         private readonly FieldInfo sixChanceMaxField = AccessTools.Field(typeof(GameplayData), "_666ChanceMaxAbsolute");
         private readonly FieldInfo redButtonMultiplierField = AccessTools.Field(typeof(GameplayData), "_redButtonActivationsMultiplier");
         private readonly FieldInfo activationLuckField = AccessTools.Field(typeof(GameplayData), "activationLuck");
@@ -70,6 +72,98 @@ namespace CloverMod.Core
             {
                 return "unavailable";
             }
+        }
+
+        /// <summary>"2 / 4": unlocked drawers of the four, or empty outside a run.</summary>
+        public string ReadDrawers()
+        {
+            try
+            {
+                if (DrawersScript.instance == null)
+                {
+                    return string.Empty;
+                }
+
+                int unlocked = Enumerable.Range(0, DrawersScript.MAX_DRAWERS).Count(DrawersScript.IsDrawerUnlocked);
+                int used = Enumerable.Range(0, DrawersScript.MAX_DRAWERS).Count(index => PowerupScript.GetDrawerPowerup(index) != null);
+                return $"{unlocked} / {DrawersScript.MAX_DRAWERS} unlocked, {used} in use";
+            }
+            catch
+            {
+                return string.Empty;
+            }
+        }
+
+        /// <summary>
+        /// Unlocks every locked drawer as a drawer key would, and keeps it in the save. The game's own
+        /// DrawersScript.Unlock also grants the drawer Steam achievements, so the flags are set directly; the
+        /// drawers' Update shows the keys with their animation on its own.
+        /// </summary>
+        public ActionResult UnlockDrawers()
+        {
+            return Execute("Unlock drawers", () =>
+            {
+                if (DrawersScript.instance == null || Panik.Data.game == null)
+                {
+                    throw new InvalidOperationException("Start a run first: the drawers only exist in the pit.");
+                }
+
+                bool[] local = (bool[])drawerUnlockedField.GetValue(DrawersScript.instance);
+                bool[] saved = Panik.Data.game.drawersUnlocked;
+                int unlocked = 0;
+                for (int index = 0; index < local.Length; index++)
+                {
+                    if (!local[index])
+                    {
+                        local[index] = true;
+                        unlocked++;
+                    }
+
+                    if (saved != null && index < saved.Length)
+                    {
+                        saved[index] = true;
+                    }
+                }
+
+                return unlocked == 0 ? "All drawers are already unlocked." : $"Unlocked {unlocked} drawer(s).";
+            });
+        }
+
+        /// <summary>Moves the charm (equipped or not yet bought) into the first free unlocked drawer.</summary>
+        public ActionResult PutCharmInDrawer(PowerupScript.Identifier identifier)
+        {
+            if (!IsRealCharm(identifier))
+            {
+                return ActionResult.Failure("Select a valid charm first.");
+            }
+
+            return Execute("Put charm in drawer", () =>
+            {
+                if (PowerupScript.IsInDrawer_Quick(identifier))
+                {
+                    return $"{identifier} is already in a drawer.";
+                }
+
+                if (!Enumerable.Range(0, DrawersScript.MAX_DRAWERS).Any(PowerupScript.IsDrawerAvailable))
+                {
+                    bool anyLocked = !Enumerable.Range(0, DrawersScript.MAX_DRAWERS).All(DrawersScript.IsDrawerUnlocked);
+                    throw new InvalidOperationException(anyLocked
+                        ? "No free drawer. Unlock the drawers first, or take a charm out of one."
+                        : "All drawers are full. Equip or discard a drawer charm first.");
+                }
+
+                if (!PowerupScript.IsUnlocked(identifier))
+                {
+                    PowerupScript.Unlock(identifier);
+                }
+
+                if (!PowerupScript.PutInDrawer(identifier, false))
+                {
+                    throw new InvalidOperationException("The game did not put the charm in a drawer.");
+                }
+
+                return $"Put {identifier} in a drawer.";
+            });
         }
 
         public ActionResult AddCoins(BigInteger value)
@@ -392,9 +486,16 @@ namespace CloverMod.Core
                     PowerupScript.Unlock(identifier);
                 }
 
+                bool fromDrawer = PowerupScript.IsInDrawer_Quick(identifier);
                 if (!PowerupScript.Equip(identifier, false, false))
                 {
-                    throw new InvalidOperationException("No free charm slot or the charm cannot be equipped here.");
+                    throw new InvalidOperationException("No free charm slot. Add a slot or put an equipped charm in a drawer first.");
+                }
+
+                if (fromDrawer)
+                {
+                    PowerupScript.RefreshPlacementAll();
+                    return $"Took {identifier} out of the drawer and equipped it.";
                 }
 
                 PowerupScript.RefreshPlacementAll();
@@ -608,6 +709,13 @@ namespace CloverMod.Core
                     previous[pair.Key] = GameplayData.Pattern_ValueExtra_Get(pair.Key);
                     double value = exponentMode ? Math.Pow(10d, pair.Value) : pair.Value;
                     GameplayData.Pattern_ValueExtra_Add(pair.Key, value);
+                }
+
+                if (values.Count == 1)
+                {
+                    KeyValuePair<PatternScript.Kind, double> single = values.First();
+                    string amount = exponentMode ? "10^" + single.Value.ToString("0", CultureInfo.InvariantCulture) : single.Value.ToString("0.###", CultureInfo.CurrentCulture);
+                    return $"Added {amount} to {single.Key}.";
                 }
 
                 return exponentMode ? "Exponential pattern values added." : "Pattern values added.";

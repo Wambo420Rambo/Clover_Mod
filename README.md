@@ -1,17 +1,53 @@
 # CloverMod
 
-CloverMod is an in-game utility, cheat, and quality-of-life menu for **CloverPit**. Version 2.0 rebuilds the original plugin around validated game actions, persistent settings, focused Harmony patches, and a recoverable menu hotkey.
+CloverMod is an in-game utility, cheat, and quality-of-life menu for **CloverPit**. Version 3.0 adds the CloverMod overlay, a separate menu window drawn on top of the game with CloverPit's own art and font (Laniakea UI 1.3). The original IMGUI menu stays as a fallback.
+
+> ### 🌌 Built with [Laniakea UI](https://github.com/Wambo420Rambo/Laniakea_Framework)
+> The CloverMod overlay is made with **Laniakea UI**, my open-source C# framework for overlay menus in single-player game mods.
+> Write a settings class, mark its fields with attributes, and Laniakea draws the whole menu: pages, controls, search, undo, saving, configs, themes and notifications. `Laniakea.Bridge` connects the menu to your BepInEx plugin.
+> Want a menu like this for your own mod? → [GitHub](https://github.com/Wambo420Rambo/Laniakea_Framework) · [Documentation](https://wambo420rambo.github.io/Laniakea_Framework/) · `dotnet new install Laniakea.Templates`
+
+## Installation
+
+### What you need
+
+| | Download |
+| --- | --- |
+| **CloverPit** (Steam) | [store.steampowered.com](https://store.steampowered.com/app/3314790/CloverPit/) |
+| **BepInEx 5** (Mono, `win_x64`) | [BepInEx releases](https://github.com/BepInEx/BepInEx/releases) → `BepInEx_win_x64_5.4.x.zip` |
+| **.NET 10 Desktop Runtime** (x64), for the overlay | [dotnet.microsoft.com](https://dotnet.microsoft.com/download/dotnet/10.0) → ".NET Desktop Runtime" |
+| **CloverMod** | [Latest release](https://github.com/Wambo420Rambo/Clover_Mod/releases/latest) → `CloverMod-v3.0.0.zip` |
+
+CloverAPI is **not** required.
+
+### Step by step
+
+1. **Open the game folder.** In Steam: right-click CloverPit → *Manage* → *Browse local files*. By default this is `C:\Program Files (x86)\Steam\steamapps\common\CloverPit`.
+2. **Install BepInEx.** Extract the BepInEx zip into that folder, so `winhttp.dll` and the `BepInEx` folder sit next to `CloverPit.exe`.
+3. **Start CloverPit once** and close it again at the main menu. BepInEx creates its `plugins` and `config` folders on that first start.
+4. **Install CloverMod.** Extract `CloverMod-v3.0.0.zip` into the same game folder and allow Windows to merge the `BepInEx` folder. Afterwards it looks like this:
+
+   ```text
+   CloverPit/
+   ├── CloverPit.exe
+   └── BepInEx/
+       ├── plugins/
+       │   ├── CloverMod.dll
+       │   └── Laniakea.Bridge.dll
+       └── CloverMod.Menu/
+           └── CloverMod.Menu.exe   (+ its DLLs)
+   ```
+
+5. **Switch CloverPit to borderless or windowed mode** in the game's video settings. An overlay cannot draw over exclusive fullscreen.
+6. **Start CloverPit** and press **M**. The overlay starts with the game by itself and closes with it. **Insert** is the fallback key, **End** closes the overlay.
+
+Check `BepInEx/LogOutput.log` for `Clover Mod v3.0.0 loaded` if nothing happens. Keep only one copy of `CloverMod.dll` in the plugins folder.
+
+**Updating from 2.x:** delete the old `CloverMod.dll` from `BepInEx/plugins` and do step 4. Your settings in `BepInEx/config/Clovermod.cfg` are kept.
+
+**Without the overlay:** if you skip `CloverMod.Menu` (or the .NET 10 runtime is missing), M opens the built-in IMGUI menu inside the game instead.
 
 > CloverMod can directly change active-run data and unlock achievements. Back up important saves before experimenting with extreme values.
-
-## Quick start
-
-1. Install **BepInEx 5.x (Mono)** for CloverPit and launch the game once.
-2. Copy `CloverMod.dll` into `CloverPit/BepInEx/plugins/`.
-3. Start CloverPit.
-4. Press **M** to open CloverMod. **Insert** is the default recovery key.
-
-The BepInEx log should contain `Clover Mod v2.1.0 loaded`. Keep only one copy of `CloverMod.dll` in the plugins folder.
 
 ## Features
 
@@ -100,6 +136,22 @@ The default phase-profile values are:
 | Cutscenes | 3x |
 | Charm-discard burst | 4x |
 
+## Overlay menu
+
+The overlay (`CloverMod.Menu.exe`) is a separate Windows program (.NET 10) that draws the CloverMod menu over the game window. It connects to the plugin through Laniakea.Bridge, shows the live coins, tickets and spins, and sends every change back to the plugin, which applies it with the same validation as the in-game menu.
+
+- **M** (or the fallback key **Insert**) opens and closes the overlay; **End** closes the overlay program (panic key).
+- While the overlay is connected, the built-in IMGUI menu stays closed. It opens with M or Insert as before whenever no overlay is connected, or always when `UseLegacyMenu` is on.
+- The game pauses while the menu is open when `PauseWhileOpen` is on.
+- The overlay uses no shipped graphics: on first start the plugin exports the needed sprites and the PerfectDOSVGA437 font from your CloverPit install into `BepInEx/cache/CloverMod/art`.
+- CloverPit must run in **borderless or windowed mode**. In exclusive fullscreen the overlay warns once and stays hidden; set `UseLegacyMenu` to use the IMGUI menu there.
+
+| Setting | Default | Description |
+| --- | ---: | --- |
+| `UseLegacyMenu` | Off | Always use the IMGUI menu, even when the overlay is connected. |
+| `AutoStartOverlay` | On | Start `CloverMod.Menu.exe` together with the game. |
+| `OverlayPath` | Empty | Full path to `CloverMod.Menu.exe`. Empty means `BepInEx\CloverMod.Menu\CloverMod.Menu.exe`. |
+
 ## Controls and configuration
 
 | Setting | Default | Description |
@@ -127,40 +179,21 @@ Both menu keys can also be rebound inside CloverMod. If neither binding works, c
 
 Extreme values may still cause long base-game payout sequences, UI layout problems, or save data the original game was not designed to handle.
 
-## Requirements
+## Files and folders
 
-- CloverPit
-- BepInEx 5.x for the Mono build of the game
-
-**CloverAPI is not required.** CloverMod does not add custom charms or persistent game content.
-
-## Installation
-
-The default Steam installation is:
-
-```text
-C:\Program Files (x86)\Steam\steamapps\common\CloverPit
-```
-
-Install the DLL here:
-
-```text
-CloverPit\BepInEx\plugins\CloverMod.dll
-```
-
-After launching the game, configuration is stored here:
-
-```text
-CloverPit\BepInEx\config\Clovermod.cfg
-```
-
-Version 2.0 automatically removes obsolete Skip Reel, Skip Winning Animation, Turbo, and scientific-notation configuration entries left by older builds.
+| What | Where |
+| --- | --- |
+| Plugin | `CloverPit/BepInEx/plugins/CloverMod.dll` + `Laniakea.Bridge.dll` |
+| Overlay | `CloverPit/BepInEx/CloverMod.Menu/CloverMod.Menu.exe` |
+| Settings | `CloverPit/BepInEx/config/Clovermod.cfg` |
+| Exported overlay art | `CloverPit/BepInEx/cache/CloverMod/art` |
 
 ## Troubleshooting
 
 - **Menu does not open:** try `Insert`, then verify `MenuKey` and `FallbackMenuKey` in the configuration file.
-- **Plugin does not load:** check `BepInEx/LogOutput.log` for `Clover Mod v2.1.0 loaded` and confirm that BepInEx is the Mono build.
+- **Plugin does not load:** check `BepInEx/LogOutput.log` for `Clover Mod v3.0.0 loaded` and confirm that BepInEx is the Mono build.
 - **Duplicate behavior or patches:** remove older CloverMod DLLs and keep only `BepInEx/plugins/CloverMod.dll`.
+- **Overlay does not appear:** switch CloverPit to borderless or windowed mode, check that `BepInEx/CloverMod.Menu/CloverMod.Menu.exe` exists, and look for `CloverMod overlay` lines in `BepInEx/LogOutput.log`. Without a connected overlay, M and Insert open the built-in menu.
 - **Speed behaves unexpectedly:** disable automatic phase speed profiles before using the manual global and animation-speed sliders.
 
 ## Building from source
@@ -178,7 +211,16 @@ For a non-default installation path:
 dotnet build CloverMod.sln -c Release -p:GameDir="D:\Games\CloverPit"
 ```
 
-Alternatively, set the `CLOVERPIT_DIR` environment variable. The compiled plugin is written to `bin/Release/CloverMod.dll`.
+Alternatively, set the `CLOVERPIT_DIR` environment variable. The compiled plugin is written to `bin/Release/CloverMod.dll`; copy `Laniakea.Bridge.dll` from the same folder next to it.
+
+The overlay is a separate project that needs the .NET 10 SDK:
+
+```powershell
+dotnet build Menu/CloverMod.Menu.csproj -c Release
+dotnet build Menu/CloverMod.Menu.csproj -c Release -p:Deploy=true
+```
+
+`-p:Deploy=true` installs everything: it builds the plugin, copies `CloverMod.dll` and `Laniakea.Bridge.dll` to `<CloverPit>\BepInEx\plugins` (the first time it keeps the old `CloverMod.dll` as `CloverMod.dll.v2.1.0.bak`) and the overlay to `<CloverPit>\BepInEx\CloverMod.Menu`. Close CloverPit first: a running game locks its plugin files. For working on the look without the game, `CloverMod.Menu.exe --preview --art <folder>` opens the menu with demo values and art from a folder exported earlier.
 
 ## Project structure
 
@@ -186,7 +228,9 @@ Alternatively, set the `CLOVERPIT_DIR` environment variable. The compiled plugin
 Configuration/      Persistent BepInEx settings
 Core/               Validated game actions and QoL state handling
 Patches/            Focused Harmony patches and safety fixes
-UI/                 Unity OnGUI/GUILayout menu and hotkey rebinding
+UI/                 Unity OnGUI/GUILayout menu (fallback) and hotkey rebinding
+Bridge/             Laniakea.Bridge link: live values, settings, commands, art export
+Menu/               CloverMod.Menu overlay (Laniakea UI 1.3, .NET 10)
 Tests/              Standalone console test runner (separate from the plugin build)
 Plugin.cs           Plugin lifecycle and update routing
 ```

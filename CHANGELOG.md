@@ -5,6 +5,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2026-12-13
+
+### Added
+
+- Added the CloverMod overlay (`CloverMod.Menu.exe`), a separate menu built on Laniakea UI 1.3. It shows the same nine tabs as the in-game menu (Extras is split into "General" and "Speed & QoL"), a status bar with coins, tickets, spins, the last result and UNDO, and it is drawn only with art and the PerfectDOSVGA437 font exported from your own CloverPit install at startup. No game assets ship with CloverMod.
+- The plugin talks to the overlay through Laniakea.Bridge 1.3: live values, settings, and commands. Every change still goes through the same validated game actions as before, including the two-click confirmations.
+- Added `Menu.UseLegacyMenu`, `Menu.AutoStartOverlay`, and `Menu.OverlayPath` settings.
+- The plugin starts the overlay with the game when it is installed in `BepInEx/CloverMod.Menu/`.
+
+### Changed
+
+- The built-in IMGUI menu stays as the fallback: M and Insert open it whenever no overlay is connected, or always with `Menu.UseLegacyMenu`.
+- The overlay sits on top of the game window, so CloverPit must run in **borderless or windowed mode**. In exclusive fullscreen the overlay cannot be shown; turn on `Menu.UseLegacyMenu` there.
+
 ## [2.1.0]
 
 ### Added

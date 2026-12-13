@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The CloverMod overlay: a Laniakea UI 1.3 menu process that talks to the CloverMod plugin over Laniakea.Bridge. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>CloverMod.Menu</RootNamespace>
+    <AssemblyName>CloverMod.Menu</AssemblyName>
+    <Version>3.0.0</Version>
+    <Product>CloverMod</Product>
+    <Description>The CloverMod overlay menu for CloverPit.</Description>
+    <Authors>Wambo420Rambo</Authors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Laniakea" Version="1.3.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- One contract for both sides: every bridge name lives in the plugin's BridgeContract.cs. -->
+    <Compile Include="..\Bridge\BridgeContract.cs" Link="Bridge\BridgeContract.cs" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <!-- Where CloverPit is installed; override with -p:GameDir="D:\Games\CloverPit". -->
+    <GameDir Condition="'$(GameDir)' == '' and '$(CLOVERPIT_DIR)' != ''">$(CLOVERPIT_DIR)</GameDir>
+    <GameDir Condition="'$(GameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\CloverPit</GameDir>
+    <!-- Next to BepInEx's own folders, not inside plugins: BepInEx would try to load the menu's DLLs as plugins. -->
+    <OverlayDir>$(GameDir)\BepInEx\CloverMod.Menu</OverlayDir>
+  </PropertyGroup>
+
+  <!-- Deploy=true copies the build to <CloverPit>\BepInEx\CloverMod.Menu, where the plugin starts it with the game.
+       Off by default: a plain build never writes into the game folder. -->
+  <Target Name="DeployOverlay" AfterTargets="Build" Condition="'$(Deploy)' == 'true' And Exists('$(GameDir)\BepInEx')">
+    <ItemGroup>
+      <OverlayFiles Include="$(OutDir)**\*.*" />
+    </ItemGroup>
+    <MakeDir Directories="$(OverlayDir)" />
+    <!-- A running menu locks its files: that only warns, the next build after closing it copies them. -->
+    <Copy SourceFiles="@(OverlayFiles)" DestinationFiles="@(OverlayFiles->'$(OverlayDir)\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" ContinueOnError="WarnAndContinue" />
+    <Message Importance="high" Text="CloverMod overlay copied to $(OverlayDir)" />
+  </Target>
+
+  <!-- Deploy=true also installs the matching plugin: without CloverMod.dll 3.x and Laniakea.Bridge.dll in
+       BepInEx\plugins the game keeps the old plugin, which never connects and opens its built-in menu instead.
+       The installed CloverMod.dll is kept once as CloverMod.dll.v2.1.0.bak (not .dll, so BepInEx ignores it). -->
+  <PropertyGroup>
+    <PluginDir>$(GameDir)\BepInEx\plugins</PluginDir>
+    <PluginBuild>$(MSBuildThisFileDirectory)..\bin\Release</PluginBuild>
+  </PropertyGroup>
+  <Target Name="DeployPlugin" AfterTargets="DeployOverlay" Condition="'$(Deploy)' == 'true' And Exists('$(GameDir)\BepInEx')">
+    <Exec Command="dotnet build &quot;$(MSBuildThisFileDirectory)..\CloverMod.csproj&quot; -c Release -nologo -v q -p:GameDir=&quot;$(GameDir)&quot;" />
+    <MakeDir Directories="$(PluginDir)" />
+    <Copy SourceFiles="$(PluginDir)\CloverMod.dll" DestinationFiles="$(PluginDir)\CloverMod.dll.v2.1.0.bak" Condition="Exists('$(PluginDir)\CloverMod.dll') And !Exists('$(PluginDir)\CloverMod.dll.v2.1.0.bak')" />
+    <Copy SourceFiles="$(PluginBuild)\CloverMod.dll;$(PluginBuild)\Laniakea.Bridge.dll" DestinationFolder="$(PluginDir)" ContinueOnError="WarnAndContinue" />
+    <Warning Condition="'$(MSBuildLastTaskResult)' == 'false'" Text="CloverPit is still running and locks its plugin files. Close the game and run this command again." />
+    <Message Importance="high" Text="CloverMod plugin (CloverMod.dll, Laniakea.Bridge.dll) copied to $(PluginDir)" />
+  </Target>
+
+</Project>

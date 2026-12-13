@@ -754,6 +754,11 @@ namespace CloverMod.UI
                 "Add / equip selected",
                 () => RunCharmAction(actions.EquipCharm(selected.Identifier)));
             ButtonRow(
+                "Put selected in drawer",
+                () => RunCharmAction(actions.PutCharmInDrawer(selected.Identifier)),
+                "Unlock drawers",
+                () => RunCharmAction(actions.UnlockDrawers()));
+            ButtonRow(
                 "Recharge selected",
                 () => RunCharmAction(actions.RechargeCharm(selected.Identifier)),
                 "Recharge all",
@@ -1037,10 +1042,7 @@ namespace CloverMod.UI
             return description;
         }
 
-        private static string SplitPascalCase(string value)
-        {
-            return Regex.Replace(value, "(?<!^)([A-Z])", " $1");
-        }
+        private static string SplitPascalCase(string value) => InputParsing.SplitPascalCase(value);
 
         private static bool IsFusionMemoryCard(
             RunModifierScript.Identifier identifier)
@@ -1132,10 +1134,21 @@ namespace CloverMod.UI
                 GUILayout.Label(PatternDisplayName(kind), labelStyle, GUILayout.Width(170f));
                 input = GUILayout.TextField(input, textFieldStyle, GUILayout.Width(120f));
                 patternValueInputs[kind] = input;
+                PatternScript.Kind only = kind;
+                if (GUILayout.Button("Add", buttonStyle, GUILayout.Width(70f)))
+                {
+                    ApplyPatternValues(false, only);
+                }
+
+                if (GUILayout.Button("10^x", buttonStyle, GUILayout.Width(70f)))
+                {
+                    ApplyPatternValues(true, only);
+                }
+
                 GUILayout.EndHorizontal();
             }
 
-            ButtonRow("Add values", () => ApplyPatternValues(false), "Add 10^x", () => ApplyPatternValues(true));
+            ButtonRow("Add all values", () => ApplyPatternValues(false), "Add all 10^x", () => ApplyPatternValues(true));
             GUILayout.Label("Exponential mode accepts whole-number exponents from 0 to 300.", warningStyle);
         }
 
@@ -1239,6 +1252,7 @@ namespace CloverMod.UI
             if (autoSlotMode != config.AutoSlotMode.Value)
             {
                 config.AutoSlotMode.Value = autoSlotMode;
+                SlotMachineAutoPatch.Suspended = false;
                 if (!autoSlotMode)
                 {
                     SlotMachineAutoPatch.StopAutoMode();
@@ -1576,10 +1590,7 @@ namespace CloverMod.UI
             return true;
         }
 
-        private static string FormatSymbolChance(float value)
-        {
-            return value.ToString("0.####", CultureInfo.InvariantCulture);
-        }
+        private static string FormatSymbolChance(float value) => InputParsing.FormatSymbolChance(value);
 
         private void ApplySymbolChances()
         {
@@ -1598,11 +1609,16 @@ namespace CloverMod.UI
             Run(actions.SetSymbolChances(values));
         }
 
-        private void ApplyPatternValues(bool exponentMode)
+        private void ApplyPatternValues(bool exponentMode, PatternScript.Kind? only = null)
         {
             Dictionary<PatternScript.Kind, double> values = new();
             foreach (PatternScript.Kind kind in PatternKinds)
             {
+                if (only.HasValue && kind != only.Value)
+                {
+                    continue;
+                }
+
                 if (!TryParseDouble(patternValueInputs[kind], out double value))
                 {
                     Invalid($"Enter a valid value for {PatternDisplayName(kind)}.");
@@ -2266,63 +2282,17 @@ namespace CloverMod.UI
             return texture;
         }
 
-        private static bool TryParseBigInteger(string input, out BigInteger value)
-        {
-            return BigInteger.TryParse(input, NumberStyles.Integer | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out value) ||
-                   BigInteger.TryParse(input, NumberStyles.Integer | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out value);
-        }
+        private static bool TryParseBigInteger(string input, out BigInteger value) => InputParsing.TryParseBigInteger(input, out value);
 
-        private static bool TryParseInt(string input, out int value)
-        {
-            return int.TryParse(input, NumberStyles.Integer | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out value) ||
-                   int.TryParse(input, NumberStyles.Integer | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out value);
-        }
+        private static bool TryParseInt(string input, out int value) => InputParsing.TryParseInt(input, out value);
 
-        private static bool TryParseLong(string input, out long value)
-        {
-            return long.TryParse(input, NumberStyles.Integer | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out value) ||
-                   long.TryParse(input, NumberStyles.Integer | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out value);
-        }
+        private static bool TryParseLong(string input, out long value) => InputParsing.TryParseLong(input, out value);
 
-        private static bool TryParseFloat(string input, out float value)
-        {
-            if (float.TryParse(input, NumberStyles.Float, CultureInfo.InvariantCulture, out value) ||
-                float.TryParse(input, NumberStyles.Float, CultureInfo.CurrentCulture, out value))
-            {
-                if (!float.IsNaN(value) && !float.IsInfinity(value))
-                {
-                    return true;
-                }
-            }
+        private static bool TryParseFloat(string input, out float value) => InputParsing.TryParseFloat(input, out value);
 
-            value = 0f;
-            return false;
-        }
+        private static bool TryParseDouble(string input, out double value) => InputParsing.TryParseDouble(input, out value);
 
-        private static bool TryParseDouble(string input, out double value)
-        {
-            if (double.TryParse(input, NumberStyles.Float, CultureInfo.InvariantCulture, out value) ||
-                double.TryParse(input, NumberStyles.Float, CultureInfo.CurrentCulture, out value))
-            {
-                if (!double.IsNaN(value) && !double.IsInfinity(value))
-                {
-                    return true;
-                }
-            }
-
-            value = 0d;
-            return false;
-        }
-
-        private static string DisplayName(string value)
-        {
-            if (string.IsNullOrEmpty(value))
-            {
-                return value;
-            }
-
-            return char.ToUpperInvariant(value[0]) + value.Substring(1);
-        }
+        private static string DisplayName(string value) => InputParsing.DisplayName(value);
 
         private static string[] BuildCharmModifierNames()
         {
@@ -2342,49 +2312,14 @@ namespace CloverMod.UI
                 return cachedName;
             }
 
-            string value = identifier.ToString().Replace('_', ' ');
-            StringBuilder result = new StringBuilder(value.Length + 8);
-            for (int index = 0; index < value.Length; index++)
-            {
-                char character = value[index];
-                if (index > 0 && char.IsUpper(character) && value[index - 1] != ' ' && !char.IsUpper(value[index - 1]))
-                {
-                    result.Append(' ');
-                }
-
-                result.Append(character);
-            }
-
-            string name = result.ToString();
+            string name = InputParsing.CharmDisplayName(identifier.ToString());
             CharmNameCache[identifier] = name;
             return name;
         }
 
-        private static string ModifierDisplayName(PowerupScript.Modifier modifier)
-        {
-            return modifier switch
-            {
-                PowerupScript.Modifier.symbolMultiplier => "Symbol mult.",
-                PowerupScript.Modifier.patternMultiplier => "Pattern mult.",
-                PowerupScript.Modifier.cloverTicket => "Clover ticket",
-                _ => DisplayName(modifier.ToString()),
-            };
-        }
+        private static string ModifierDisplayName(PowerupScript.Modifier modifier) => InputParsing.ModifierDisplayName(modifier);
 
-        private static string PatternDisplayName(PatternScript.Kind kind)
-        {
-            return kind switch
-            {
-                PatternScript.Kind.horizontal3 => "3 horizontal",
-                PatternScript.Kind.horizontal4 => "4 horizontal",
-                PatternScript.Kind.horizontal5 => "5 horizontal",
-                PatternScript.Kind.vertical3 => "3 vertical",
-                PatternScript.Kind.diagonal3 => "3 diagonal",
-                PatternScript.Kind.pyramidInverted => "Pyramid inverted",
-                PatternScript.Kind.triangleInverted => "Triangle inverted",
-                _ => DisplayName(kind.ToString()),
-            };
-        }
+        private static string PatternDisplayName(PatternScript.Kind kind) => InputParsing.PatternDisplayName(kind);
 
         private enum RebindTarget
         {

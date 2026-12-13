@@ -16,7 +16,13 @@ namespace CloverMod.Patches
         private static bool lastAutoEnabled;
         private static float autoSpinDelay;
 
-        private static bool AutoEnabled => Plugin.Settings?.AutoSlotMode.Value == true;
+        private static bool AutoEnabled => Plugin.Settings?.AutoSlotMode.Value == true && !Suspended;
+
+        /// <summary>
+        /// True after the CloverMod overlay went away (closed, panic key, crashed): auto mode stays saved but
+        /// spins nothing until the overlay is back or the IMGUI menu changes the setting.
+        /// </summary>
+        internal static bool Suspended { get; set; }
 
         internal static void StopAutoMode()
         {
