@@ -1,11 +1,21 @@
 # CloverMod
 
-CloverMod is an in-game utility, cheat, and quality-of-life menu for **CloverPit**. Version 3.0 adds the CloverMod overlay, a separate menu window drawn on top of the game with CloverPit's own art and font (Laniakea UI 1.3). The original IMGUI menu stays as a fallback.
+**[Download the latest release](https://github.com/Wambo420Rambo/Clover_Mod/releases/latest)** · [Installation](#installation) · [Features](#features) · [Troubleshooting](#troubleshooting) · [Laniakea UI on GitHub](https://github.com/Wambo420Rambo/Laniakea_Framework)
 
-> ### 🌌 Built with [Laniakea UI](https://github.com/Wambo420Rambo/Laniakea_Framework)
-> The CloverMod overlay is made with **Laniakea UI**, my open-source C# framework for overlay menus in single-player game mods.
-> Write a settings class, mark its fields with attributes, and Laniakea draws the whole menu: pages, controls, search, undo, saving, configs, themes and notifications. `Laniakea.Bridge` connects the menu to your BepInEx plugin.
-> Want a menu like this for your own mod? → [GitHub](https://github.com/Wambo420Rambo/Laniakea_Framework) · [Documentation](https://wambo420rambo.github.io/Laniakea_Framework/) · `dotnet new install Laniakea.Templates`
+Press **M** in [CloverPit](https://store.steampowered.com/app/3314790/CloverPit/) to inspect your run, find a charm or change the odds on the reels. The overlay keeps your coins, tickets and remaining spins in view as you switch tabs.
+
+![CloverMod cycles through the charm browser, symbol chances and run details](docs/images/clovermod.gif)
+
+*Preview with sample values. Select a page below for a full-size still image.*
+
+| [Charms](docs/images/charms.png) | [Symbols](docs/images/symbols.png) | [Run](docs/images/run.png) |
+| --- | --- | --- |
+| See which charms are equipped or in a drawer. | Lock a symbol’s chance and split the rest among the others. | Check your debt, copy the seed or adjust luck. |
+
+CloverMod uses [Laniakea UI](https://github.com/Wambo420Rambo/Laniakea_Framework) to draw the [menu](Menu/Layout/PitLayout.cs) with CloverPit’s own sprites and font. The plugin reads them from your installation on first launch. If the overlay is unavailable, **M** opens the built-in menu.
+
+> [!IMPORTANT]
+> Back up your save before changing a run or unlocking achievements. Undo only covers certain numeric changes.
 
 ## Installation
 
@@ -46,8 +56,6 @@ Check `BepInEx/LogOutput.log` for `Clover Mod v3.0.0 loaded` if nothing happens.
 **Updating from 2.x:** delete the old `CloverMod.dll` from `BepInEx/plugins` and do step 4. Your settings in `BepInEx/config/Clovermod.cfg` are kept.
 
 **Without the overlay:** if you skip `CloverMod.Menu` (or the .NET 10 runtime is missing), M opens the built-in IMGUI menu inside the game instead.
-
-> CloverMod can directly change active-run data and unlock achievements. Back up important saves before experimenting with extreme values.
 
 ## Features
 
@@ -112,7 +120,7 @@ Extra cards do not replace or consume the primary card. Turning a card off stops
 
 ## Quality-of-life options
 
-All gameplay QoL switches are **off by default**. Twitch integration is **disabled by default**. Options can be changed under `Extras → Quality of life` or in `BepInEx/config/Clovermod.cfg`.
+All gameplay QoL switches are **off by default**. Twitch integration is **disabled by default**. Options can be changed under `Extras → Speed & QoL` or in `BepInEx/config/Clovermod.cfg`.
 
 | Option | Default | Behavior |
 | --- | ---: | --- |
@@ -198,7 +206,7 @@ Extreme values may still cause long base-game payout sequences, UI layout proble
 
 ## Building from source
 
-The project targets .NET Framework 4.8 and references assemblies from a local CloverPit installation. Proprietary game DLLs are not committed to this repository.
+The game plugin targets .NET Framework 4.8 and references assemblies from a local CloverPit installation. Proprietary game DLLs are not committed to this repository.
 
 ```powershell
 dotnet restore CloverMod.sln
@@ -235,7 +243,7 @@ Tests/              Standalone console test runner (separate from the plugin bui
 Plugin.cs           Plugin lifecycle and update routing
 ```
 
-The menu uses Unity's built-in `OnGUI`/`GUILayout` API from `UnityEngine.IMGUIModule.dll`. It does **not** use the unrelated third-party ImGui.NET package.
+The fallback menu uses Unity's built-in `OnGUI` and `GUILayout` APIs. The separate overlay uses [Laniakea UI](https://github.com/Wambo420Rambo/Laniakea_Framework). See the [bridge guide](https://wambo420rambo.github.io/Laniakea_Framework/bridge/overview) for how the plugin and overlay exchange settings and live values.
 
 ## Testing
 
