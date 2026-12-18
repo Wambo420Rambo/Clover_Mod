@@ -1,0 +1,5 @@
+<Project>
+  <PropertyGroup>
+    <LaniakeaVersion Condition="'$(LaniakeaVersion)' == ''">1.5.1</LaniakeaVersion>
+  </PropertyGroup>
+</Project>

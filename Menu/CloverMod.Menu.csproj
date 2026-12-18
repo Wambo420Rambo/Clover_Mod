@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The CloverMod overlay: a Laniakea UI 1.3 menu process that talks to the CloverMod plugin over Laniakea.Bridge. -->
+  <!-- The CloverMod overlay: a Laniakea UI menu process that talks to the CloverMod plugin over Laniakea.Bridge. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
@@ -16,7 +16,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Laniakea" Version="1.3.0" />
+    <PackageReference Include="Laniakea" Version="$(LaniakeaVersion)" />
   </ItemGroup>
 
   <ItemGroup>

@@ -36,7 +36,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Laniakea.Bridge" Version="1.3.0" />
+    <PackageReference Include="Laniakea.Bridge" Version="$(LaniakeaVersion)" />
   </ItemGroup>
 
   <ItemGroup>
